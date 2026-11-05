@@ -15,26 +15,20 @@ using namespace std;
 enum AppState {
     STATE_LOGIN,                // Man hinh Dang nhap
     STATE_ADMIN_DASHBOARD,      // Man hinh Tong quan (Dashboard) cho Admin
-    STATE_ADMIN_STATIONS,       // Man hinh Quan ly tram va cong sac cho Admin
+    STATE_ADMIN_STATIONS,       // Man hinh Quan ly tram sac & tu doi pin cho Admin
     STATE_ADMIN_CUSTOMERS,      // Man hinh Quan ly khach hang & nap tien cho Admin
     STATE_ADMIN_INVOICES,       // Man hinh Quan ly hoa don toan he thong cho Admin
     STATE_CUSTOMER_MENU,        // Man hinh Menu chinh cho Khach hang
     STATE_CUSTOMER_CHARGING,    // Man hinh Dang thuc hien sac xe cho Khach hang
-    STATE_CUSTOMER_RECEIPT      // Man hinh Bien lai hoa don sau khi dung sac
+    STATE_CUSTOMER_RECEIPT      // Man hinh Bien lai hoa don sau khi dung sac / doi pin
 };
 
 // =====================================================================
 // LOP QUAN LY GIAO DIEN NGUOI DUNG (APP UI)
 // =====================================================================
 
-/**
- * @brief Lop AppUI quan ly toan bo giao dien do hoa Raylib/Raygui,
- * ho tro phong to toan man hinh (Fullscreen/Maximized Responsive)
- * va su dung phong chu Segoe UI ro rang, sac net, de doc.
- */
 class AppUI {
 private:
-    // --- Tham chieu den cac lop quan ly nghiep vu (OOP: Dependency Injection) ---
     UserManager& um;
     StationManager& sm;
     SessionManager& sem;
@@ -43,9 +37,6 @@ private:
     Font uiFont;                // Phong chu he thong Segoe UI giup chu to ro, min mang
     Texture2D loginBgTexture;   // Anh nen toa nha truong Bach Khoa cho man hinh dang nhap
 
-    /**
-     * @brief Ham tien ich tu dong ghi luu toan bo du lieu ra tep CSV
-     */
     void autoSave() {
         DataManager::saveAll(um, sm, sem);
     }
@@ -55,12 +46,21 @@ private:
     char loginPassword[64];
     bool loginUsernameActive;
     bool loginPasswordActive;
+    bool showLoginPassword;     // Bat/tat hien thi mat khau o DrawLogin
     bool loginError;
     string loginErrorMsg;
 
+    // --- Trang thai Cuon Chuot (Mouse Wheel Scroll Offsets) ---
+    float scrollAdminDashboard;
+    float scrollAdminStations;
+    float scrollAdminCustomers;
+    float scrollAdminInvoices;
+    float scrollCustomerStations;
+    float scrollCustomerInvoices;
+
     // --- Trang thai Sidebar Admin ---
     int adminMenuSelected;
-    
+
     // --- Trang thai Form Them Tram sac (Admin) ---
     char newStationName[128];
     char newStationAddress[128];
@@ -68,6 +68,24 @@ private:
     bool activeStationAddress;
     string stationStatusMsg;
     bool showAddStationForm;
+
+    // --- Trang thai Form Sua Tram sac (Admin - updateStation) ---
+    bool showEditStationForm;
+    string editStationId;
+    char editStationName[128];
+    char editStationAddress[128];
+    bool activeEditStationName;
+    bool activeEditStationAddress;
+
+    // --- Trang thai Form Them/Sua Tu Doi Pin (SwapStation - Admin) ---
+    bool showAddSwapForm;
+    bool showEditSwapForm;
+    string editSwapStationId;
+    char swapStationName[128];
+    char swapStationAddress[128];
+    char swapStationSlots[32];
+    char swapStationFee[32];
+    int activeSwapField;
 
     // --- Trang thai Form Them Cong sac vao Tram (Admin) ---
     string targetStationIdForPort;
@@ -78,7 +96,14 @@ private:
     bool activePortPrice;
     bool showAddPortForm;
 
-    // --- Trang thai Quan ly & Them Khach hang (Admin) ---
+    // --- Trang thai Form Sua Don gia Cong sac (Admin - updatePortPrice) ---
+    bool showEditPortPriceForm;
+    string editPortStationId;
+    string editPortId;
+    char editPortPriceBuf[32];
+    bool activeEditPortPrice;
+
+    // --- Trang thai Quan ly & Them/Sua Khach hang (Admin) ---
     char customerSearch[128];
     bool activeCustomerSearch;
     bool showAddCustomerForm;
@@ -90,8 +115,26 @@ private:
     char newCustCarModel[32];
     char newCustBattery[32];
     char newCustBalance[32];
-    int activeCustField;        // Chi so o text dang focus
+    int newCustVehicleType;     // 0: O to dien, 1: Xe may dien
+    int activeCustField;
     string customerStatusMsg;
+
+    // --- Form Sua Khach hang (Admin CRUD) ---
+    bool showEditCustomerForm;
+    string editCustId;
+    char editCustName[64];
+    char editCustPhone[32];
+    char editCustPlate[32];
+    char editCustCarModel[32];
+    char editCustBattery[32];
+    char editCustBatPct[32];
+    char editCustPassword[64];
+    int editCustVehicleType;    // 0: O to dien, 1: Xe may dien
+    int activeEditCustField;
+
+    // --- Trang thai Tim kiem/Loc Hoa don (Admin) ---
+    char invoiceSearch[128];
+    bool activeInvoiceSearch;
 
     // --- Trang thai Admin Nap Tien cho Khach hang ---
     bool showTopupModal;
@@ -101,60 +144,55 @@ private:
     string adminTopupMsg;
 
     // --- Trang thai Giao dien Khach hang ---
-    int customerTab;            // 0: Tra cuu & Sac dien, 1: Lich su hoa don
+    int customerTab;            // 0: Tra cuu & Sac/Doi pin, 1: Lich su hoa don, 2: Tai khoan & Xe cua toi
     string customerErrorMsg;
+    string customerSuccessMsg;
 
-    // --- Du lieu Bien lai Hoa don (Receipt) sau khi dung sac ---
+    // --- Form Cap nhat Thong tin Xe & Doi Mat khau cua Khach hang ---
+    char custProfileName[64];
+    char custProfilePhone[32];
+    char custProfilePlate[32];
+    char custProfileCarModel[32];
+    char custProfileBattery[32];
+    char custProfileBatPct[32];
+    int custProfileVehicleType; // 0: O to dien, 1: Xe may dien
+    char custOldPassword[64];
+    char custNewPassword[64];
+    int activeCustProfileField;
+
+    // --- Du lieu Bien lai Hoa don (Receipt) sau khi dung sac / doi pin ---
     string receiptInvoiceId;
     string receiptStationName;
     string receiptPortId;
     float receiptKWh;
     float receiptCost;
     float receiptRemainingBal;
+    float receiptFinalBatPct;
+    string receiptStopReason;
 
 public:
-    /**
-     * @brief Constructor khoi tao AppUI voi cac Manager tuong ung
-     */
     AppUI(UserManager& u, StationManager& s, SessionManager& se);
-
-    /**
-     * @brief Destructor giai phong phong chu neu co
-     */
     ~AppUI();
 
-    /**
-     * @brief Khoi tao style va font cho thu vien do hoa Raygui
-     */
     void Init();
-
-    /**
-     * @brief Ham cap nhat logic va ve khung hinh (duoc goi lien tuc trong vong lap chinh)
-     */
     void UpdateDrawFrame();
 
-    /**
-     * @brief Ham tien ich ve chu voi phong chu Segoe UI mượt mà sắc nét
-     */
     void DrawTextUI(const string& text, float posX, float posY, float fontSize, Color color);
-
-    /**
-     * @brief Ham tien ich ve chu can giua man hinh theo chieu ngang
-     */
     void DrawTextUICentered(const string& text, float posY, float fontSize, Color color);
 
 private:
-    // --- Cac ham ve giao dien theo tung man hinh ---
     void DrawLogin();
     void DrawAdminDashboard();
     void DrawAdminStations();
     void DrawAdminCustomers();
     void DrawAdminInvoices();
-    
+
     void DrawCustomerMenu();
     void DrawCustomerCharging();
     void DrawCustomerReceipt();
 
     void DrawAdminSidebar();
-    void DrawAdminTopupModal(); // Hop thoai nap tien cho khach
+    void DrawAdminTopupModal();
+    void loadCustomerProfileFields(Customer* c);
+    void DrawVerticalScrollbar(Rectangle viewArea, float contentHeight, float& scrollOffset);
 };

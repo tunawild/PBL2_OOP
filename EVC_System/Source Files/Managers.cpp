@@ -4,22 +4,16 @@
 #include <iostream>
 #include <ctime>
 #include <iomanip>
-#include <direct.h>   // _mkdir tren Windows de dam bao thu muc Data ton tai
+#include <direct.h>
 
 using namespace std;
 
 // =====================================================================
-// HELPER: TACH CHUOI CHUAN XAC (KHONG BO SOT TOKEN RONG)
+// HELPER: TACH CHUOI CHUAN XAC TRA VE MYVECTOR<STRING>
 // =====================================================================
 
-/**
- * @brief Ham tach chuoi dua tren ky tu phan cach delimiter.
- * Khac voi istringstream >> getline, ham nay su dung s.find()
- * nen dam bao giu dung moi token ke ca khi token cuoi cung la chuoi rong.
- * Vi du: "ST01|P01|0|22|0|3500|" se tach duoc dung 7 tokens.
- */
-vector<string> split(const string& s, char delimiter) {
-    vector<string> tokens;
+MyVector<string> split(const string& s, char delimiter) {
+    MyVector<string> tokens;
     size_t start = 0;
     size_t end = s.find(delimiter);
     while (end != string::npos) {
@@ -31,9 +25,6 @@ vector<string> split(const string& s, char delimiter) {
     return tokens;
 }
 
-/**
- * @brief Tao thu muc Data neu chua ton tai tren he thong
- */
 static void ensureDataDir() {
     _mkdir("Data");
 }
@@ -49,14 +40,13 @@ void UserManager::loadData() {
     customers.clear();
 
     // --- Doc tep admins.csv ---
-    // Cau truc CSDL: id|username|password
     ifstream fa("Data/admins.csv");
     if (fa.is_open()) {
         string line;
-        getline(fa, line); // Bo qua dong tieu de (Header)
+        getline(fa, line);
         while (getline(fa, line)) {
             if (line.empty()) continue;
-            vector<string> t = split(line, '|');
+            MyVector<string> t = split(line, '|');
             if (t.size() >= 3) {
                 admins.push_back(Admin(t[0], t[1], t[2]));
             }
@@ -65,31 +55,38 @@ void UserManager::loadData() {
     }
 
     // --- Doc tep customers.csv ---
-    // Cau truc CSDL: id|username|password|name|phone|licensePlate|carModel|batteryCapacity|balance
+    // Cau truc CSDL: id|username|password|name|phone|licensePlate|carModel|batteryCapacity|balance|batteryPercent|vehicleType
     ifstream fc("Data/customers.csv");
     if (fc.is_open()) {
         string line;
-        getline(fc, line); // Bo qua dong tieu de (Header)
+        getline(fc, line);
         while (getline(fc, line)) {
             if (line.empty()) continue;
-            vector<string> t = split(line, '|');
+            MyVector<string> t = split(line, '|');
             if (t.size() >= 9) {
+                float cap = stof(t[7]);
+                float bal = stof(t[8]);
+                float batPct = 30.0f;
+                if (t.size() >= 10 && !t[9].empty()) {
+                    try { batPct = stof(t[9]); } catch (...) { batPct = 30.0f; }
+                }
+                VehicleType vType = (cap <= 12.0f) ? VEHICLE_MOTORBIKE : VEHICLE_CAR;
+                if (t.size() >= 11 && !t[10].empty()) {
+                    try { vType = (stoi(t[10]) == 1) ? VEHICLE_MOTORBIKE : VEHICLE_CAR; } catch (...) {}
+                }
                 customers.push_back(Customer(
                     t[0], t[1], t[2], t[3], t[4],
-                    t[5], t[6], stof(t[7]), stof(t[8])
+                    t[5], t[6], cap, bal, batPct, vType
                 ));
             }
         }
         fc.close();
     }
-
-    // Khong khoi tao du lieu mau neu file trong - hoan toan doc tu file CSV
 }
 
 void UserManager::saveData() {
     ensureDataDir();
 
-    // --- Ghi tep admins.csv ---
     ofstream fa("Data/admins.csv");
     fa << "id|username|password\n";
     for (auto& a : admins) {
@@ -99,9 +96,8 @@ void UserManager::saveData() {
     }
     fa.close();
 
-    // --- Ghi tep customers.csv ---
     ofstream fc("Data/customers.csv");
-    fc << "id|username|password|name|phone|licensePlate|carModel|batteryCapacity|balance\n";
+    fc << "id|username|password|name|phone|licensePlate|carModel|batteryCapacity|balance|batteryPercent|vehicleType\n";
     for (auto& c : customers) {
         fc << c.getId()               << "|"
            << c.getUsername()         << "|"
@@ -110,14 +106,15 @@ void UserManager::saveData() {
            << c.getPhone()            << "|"
            << c.getLicensePlate()     << "|"
            << c.getCarModel()         << "|"
-           << c.getBatteryCapacity()  << "|"
-           << fixed << setprecision(0)<< c.getBalance() << "\n";
+           << defaultfloat << c.getBatteryCapacity() << "|"
+           << fixed << setprecision(0)<< c.getBalance() << "|"
+           << fixed << setprecision(1)<< c.getBatteryPercent() << "|"
+           << (int)c.getVehicleType() << "\n";
     }
     fc.close();
 }
 
 bool UserManager::login(const string& username, const string& password) {
-    // 1. Kiem tra trong danh sach Quan tri vien
     for (auto& a : admins) {
         if (a.getUsername() == username && a.checkPassword(password)) {
             loggedInUser = &a;
@@ -125,7 +122,6 @@ bool UserManager::login(const string& username, const string& password) {
         }
     }
 
-    // 2. Kiem tra trong danh sach Khach hang (da bo phan isLocked)
     for (auto& c : customers) {
         if (c.getUsername() == username && c.checkPassword(password)) {
             loggedInUser = &c;
@@ -144,19 +140,62 @@ User* UserManager::getLoggedInUser() {
     return loggedInUser;
 }
 
-vector<Customer>& UserManager::getCustomers() {
+MyVector<Customer>& UserManager::getCustomers() {
     return customers;
 }
 
 Customer* UserManager::getCustomerById(const string& id) {
     for (auto& c : customers) {
-        if (c.getId() == id) return &c;
+        if (c == id) return &c; // Su dung operator== da nap chong
     }
     return nullptr;
 }
 
 void UserManager::addCustomer(const Customer& c) {
+    string loggedInId = (loggedInUser && loggedInUser->getRole() == ROLE_CUSTOMER) ? loggedInUser->getId() : "";
     customers.push_back(c);
+    if (!loggedInId.empty()) {
+        loggedInUser = getCustomerById(loggedInId);
+    }
+}
+
+bool UserManager::updateCustomer(const string& id, const string& name, const string& phone,
+                                 const string& licensePlate, const string& carModel,
+                                 float capacity, float batPct, const string& newPass,
+                                 int vehicleTypeInt) {
+    Customer* c = getCustomerById(id);
+    if (!c) return false;
+
+    string loggedInId = loggedInUser ? loggedInUser->getId() : "";
+    if (vehicleTypeInt == 0 || vehicleTypeInt == 1) {
+        c->setVehicleType((VehicleType)vehicleTypeInt);
+    }
+    c->setName(name);
+    c->setPhone(phone);
+    c->setLicensePlate(licensePlate);
+    c->setCarModel(carModel);
+    if (capacity > 0.0f) c->setBatteryCapacity(capacity);
+    c->setBatteryPercent(batPct);
+    if (!newPass.empty()) c->setPassword(newPass);
+
+    if (!loggedInId.empty() && loggedInUser && loggedInUser->getRole() == ROLE_CUSTOMER) {
+        loggedInUser = getCustomerById(loggedInId);
+    }
+    return true;
+}
+
+bool UserManager::deleteCustomer(const string& id) {
+    string loggedInId = (loggedInUser && loggedInUser->getRole() == ROLE_CUSTOMER) ? loggedInUser->getId() : "";
+    for (auto it = customers.begin(); it != customers.end(); ++it) {
+        if (*it == id) {
+            customers.erase(it);
+            if (!loggedInId.empty()) {
+                loggedInUser = getCustomerById(loggedInId);
+            }
+            return true;
+        }
+    }
+    return false;
 }
 
 bool UserManager::usernameExists(const string& username) {
@@ -195,6 +234,18 @@ bool UserManager::topupCustomerBalance(const string& customerId, float amount) {
     return false;
 }
 
+void UserManager::sortCustomersByBalance(bool ascending) {
+    string loggedInId = (loggedInUser && loggedInUser->getRole() == ROLE_CUSTOMER) ? loggedInUser->getId() : "";
+    if (ascending) {
+        customers.sortAscending();  // Su dung operator> cua Customer
+    } else {
+        customers.sortDescending(); // Su dung operator< cua Customer
+    }
+    if (!loggedInId.empty()) {
+        loggedInUser = getCustomerById(loggedInId);
+    }
+}
+
 // =====================================================================
 // CAI DAT LOP STATION MANAGER
 // =====================================================================
@@ -203,33 +254,35 @@ StationManager::StationManager() {}
 
 void StationManager::loadData() {
     stations.clear();
+    swapStations.clear();
 
     // --- 1. Doc tep stations.csv ---
-    // Cau truc CSDL: stationId|name|address
     ifstream fs("Data/stations.csv");
     if (fs.is_open()) {
         string line;
-        getline(fs, line); // Bo qua dong Header
+        getline(fs, line);
         while (getline(fs, line)) {
             if (line.empty()) continue;
-            vector<string> t = split(line, '|');
+            MyVector<string> t = split(line, '|');
             if (t.size() >= 3) {
-                stations.push_back(ChargingStation(t[0], t[1], t[2]));
+                float meterKWh = 0.0f;
+                if (t.size() >= 4 && !t[3].empty()) {
+                    try { meterKWh = stof(t[3]); } catch (...) { meterKWh = 0.0f; }
+                }
+                stations.push_back(ChargingStation(t[0], t[1], t[2], meterKWh));
             }
         }
         fs.close();
     }
 
     // --- 2. Doc tep ports.csv ---
-    // Cau truc CSDL: stationId|portId|type|powerKW|status|pricePerKWh|currentSessionId
     ifstream fp("Data/ports.csv");
     if (fp.is_open()) {
         string line;
-        getline(fp, line); // Bo qua dong Header
+        getline(fp, line);
         while (getline(fp, line)) {
             if (line.empty()) continue;
-            vector<string> t = split(line, '|');
-            // Can it nhat 6 truong bat buoc, truong 7 la currentSessionId (co the rong)
+            MyVector<string> t = split(line, '|');
             if (t.size() >= 6) {
                 ChargingStation* st = getStationById(t[0]);
                 if (st) {
@@ -248,13 +301,36 @@ void StationManager::loadData() {
         fp.close();
     }
 
-    // Khong khoi tao du lieu mau neu file trong - hoan toan doc tu file CSV
+    // --- 3. Doc tep swap_stations.csv ---
+    ifstream fsw("Data/swap_stations.csv");
+    if (fsw.is_open()) {
+        string line;
+        getline(fsw, line);
+        while (getline(fsw, line)) {
+            if (line.empty()) continue;
+            MyVector<string> t = split(line, '|');
+            if (t.size() >= 6) {
+                float totalKWh = 0.0f;
+                if (t.size() >= 7 && !t[6].empty()) {
+                    try { totalKWh = stof(t[6]); } catch (...) { totalKWh = 0.0f; }
+                }
+                swapStations.push_back(SwapStation(
+                    t[0], t[1], t[2],
+                    stoi(t[3]), stoi(t[4]), stof(t[5]), totalKWh
+                ));
+            }
+        }
+        fsw.close();
+    } else {
+        swapStations.push_back(SwapStation("SW01", "Tủ Đổi Pin Bách Khoa", "54 Nguyễn Lương Bằng, Đà Nẵng", 12, 9, 25000.0f, 0.0f));
+        swapStations.push_back(SwapStation("SW02", "Tủ Đổi Pin Cầu Rồng", "Đường 2 Tháng 9, Hải Châu, Đà Nẵng", 10, 7, 25000.0f, 0.0f));
+        saveData();
+    }
 }
 
 void StationManager::saveData() {
     ensureDataDir();
 
-    // --- 1. Ghi tep stations.csv ---
     ofstream fs("Data/stations.csv");
     fs << "stationId|name|address\n";
     for (auto& st : stations) {
@@ -264,7 +340,6 @@ void StationManager::saveData() {
     }
     fs.close();
 
-    // --- 2. Ghi tep ports.csv ---
     ofstream fp("Data/ports.csv");
     fp << "stationId|portId|type|powerKW|status|pricePerKWh|currentSessionId\n";
     for (auto& st : stations) {
@@ -272,22 +347,35 @@ void StationManager::saveData() {
             fp << st.getStationId()          << "|"
                << p.getPortId()              << "|"
                << (int)p.getType()           << "|"
-               << p.getPowerKW()             << "|"
+               << defaultfloat << p.getPowerKW() << "|"
                << (int)p.getStatus()         << "|"
                << fixed << setprecision(0)   << p.getPricePerKWh() << "|"
                << p.getCurrentSessionId()    << "\n";
         }
     }
     fp.close();
+
+    ofstream fsw("Data/swap_stations.csv");
+    fsw << "stationId|name|address|totalSlots|availableBatteries|swapFee|totalKWh\n";
+    for (auto& sw : swapStations) {
+        fsw << sw.getStationId()          << "|"
+            << sw.getName()               << "|"
+            << sw.getAddress()            << "|"
+            << sw.getTotalSlots()         << "|"
+            << sw.getAvailableBatteries() << "|"
+            << fixed << setprecision(0)   << sw.getSwapFee() << "|"
+            << fixed << setprecision(2)   << sw.getTotalKWh() << "\n";
+    }
+    fsw.close();
 }
 
-vector<ChargingStation>& StationManager::getStations() {
+MyVector<ChargingStation>& StationManager::getStations() {
     return stations;
 }
 
 ChargingStation* StationManager::getStationById(const string& id) {
     for (auto& s : stations) {
-        if (s.getStationId() == id) return &s;
+        if (s == id) return &s; // Su dung operator== cua StationBase
     }
     return nullptr;
 }
@@ -298,8 +386,7 @@ void StationManager::addStation(const ChargingStation& st) {
 
 bool StationManager::deleteStation(const string& id) {
     for (auto it = stations.begin(); it != stations.end(); ++it) {
-        if (it->getStationId() == id) {
-            // Rang buoc: Chi xoa khi tat ca cac cong cua tram khong o trang thai OCCUPIED
+        if (*it == id) {
             for (auto& p : it->getPorts()) {
                 if (p.getStatus() == OCCUPIED) return false;
             }
@@ -330,7 +417,7 @@ bool StationManager::deletePort(const string& stationId, const string& portId) {
     if (!st) return false;
     ChargingPort* p = st->getPortById(portId);
     if (p && p->getStatus() == OCCUPIED) {
-        return false; // Khong cho phep xoa cong dang duoc sac
+        return false;
     }
     return st->removePort(portId);
 }
@@ -388,8 +475,72 @@ string StationManager::generateNextPortId(const string& stationId) {
     return string(buf);
 }
 
+// --- Quan ly SwapStation (Tu doi pin) ---
+MyVector<SwapStation>& StationManager::getSwapStations() {
+    return swapStations;
+}
+
+SwapStation* StationManager::getSwapStationById(const string& id) {
+    for (auto& sw : swapStations) {
+        if (sw == id) return &sw;
+    }
+    return nullptr;
+}
+
+void StationManager::addSwapStation(const SwapStation& sw) {
+    swapStations.push_back(sw);
+}
+
+bool StationManager::deleteSwapStation(const string& id) {
+    for (auto it = swapStations.begin(); it != swapStations.end(); ++it) {
+        if (*it == id) {
+            swapStations.erase(it);
+            return true;
+        }
+    }
+    return false;
+}
+
+void StationManager::updateSwapStation(const string& id, const string& name, const string& address, int totalSlots, float swapFee) {
+    SwapStation* sw = getSwapStationById(id);
+    if (sw) {
+        sw->setName(name);
+        sw->setAddress(address);
+        if (totalSlots > 0) sw->setTotalSlots(totalSlots);
+        if (swapFee > 0.0f) sw->setSwapFee(swapFee);
+    }
+}
+
+void StationManager::restockSwapStation(const string& id) {
+    SwapStation* sw = getSwapStationById(id);
+    if (sw) {
+        sw->restockAllBatteries();
+    }
+}
+
+string StationManager::generateNextSwapStationId() {
+    int maxId = 0;
+    for (auto& sw : swapStations) {
+        string sid = sw.getStationId();
+        if (sid.size() > 2 && sid.substr(0, 2) == "SW") {
+            try {
+                int num = stoi(sid.substr(2));
+                if (num > maxId) maxId = num;
+            } catch (...) {}
+        }
+    }
+    maxId++;
+    char buf[16];
+    sprintf(buf, "SW%02d", maxId);
+    return string(buf);
+}
+
 int StationManager::getTotalStations() const {
     return (int)stations.size();
+}
+
+int StationManager::getTotalSwapStations() const {
+    return (int)swapStations.size();
 }
 
 int StationManager::getTotalPorts() const {
@@ -420,15 +571,13 @@ void SessionManager::loadData() {
     sessions.clear();
     invoices.clear();
 
-    // --- 1. Doc tep sessions.csv ---
-    // Cau truc CSDL: sessionId|customerId|stationId|portId|startTime|endTime|energyKWh|cost|isActive
     ifstream fs("Data/sessions.csv");
     if (fs.is_open()) {
         string line;
-        getline(fs, line); // Bo qua Header
+        getline(fs, line);
         while (getline(fs, line)) {
             if (line.empty()) continue;
-            vector<string> t = split(line, '|');
+            MyVector<string> t = split(line, '|');
             if (t.size() >= 9) {
                 ChargingSession ses(t[0], t[1], t[2], t[3], stoll(t[4]));
                 ses.setEndTime(stoll(t[5]));
@@ -441,29 +590,24 @@ void SessionManager::loadData() {
         fs.close();
     }
 
-    // --- 2. Doc tep invoices.csv ---
-    // Cau truc CSDL: invoiceId|sessionId|customerId|totalAmount|date
     ifstream fi("Data/invoices.csv");
     if (fi.is_open()) {
         string line;
-        getline(fi, line); // Bo qua Header
+        getline(fi, line);
         while (getline(fi, line)) {
             if (line.empty()) continue;
-            vector<string> t = split(line, '|');
+            MyVector<string> t = split(line, '|');
             if (t.size() >= 5) {
                 invoices.push_back(Invoice(t[0], t[1], t[2], stof(t[3]), stoll(t[4])));
             }
         }
         fi.close();
     }
-
-    // Khong khoi tao du lieu mau neu file trong - hoan toan doc tu file CSV
 }
 
 void SessionManager::saveData() {
     ensureDataDir();
 
-    // --- 1. Ghi tep sessions.csv ---
     ofstream fs("Data/sessions.csv");
     fs << "sessionId|customerId|stationId|portId|startTime|endTime|energyKWh|cost|isActive\n";
     for (auto& s : sessions) {
@@ -479,7 +623,6 @@ void SessionManager::saveData() {
     }
     fs.close();
 
-    // --- 2. Ghi tep invoices.csv ---
     ofstream fi("Data/invoices.csv");
     fi << "invoiceId|sessionId|customerId|totalAmount|date\n";
     for (auto& i : invoices) {
@@ -492,12 +635,19 @@ void SessionManager::saveData() {
     fi.close();
 }
 
-vector<ChargingSession>& SessionManager::getSessions() {
+MyVector<ChargingSession>& SessionManager::getSessions() {
     return sessions;
 }
 
-vector<Invoice>& SessionManager::getInvoices() {
+MyVector<Invoice>& SessionManager::getInvoices() {
     return invoices;
+}
+
+ChargingSession* SessionManager::getSessionById(const string& sessionId) {
+    for (auto& s : sessions) {
+        if (s.getSessionId() == sessionId) return &s;
+    }
+    return nullptr;
 }
 
 ChargingSession* SessionManager::getActiveSession(const string& customerId) {
@@ -509,36 +659,59 @@ ChargingSession* SessionManager::getActiveSession(const string& customerId) {
 
 Invoice* SessionManager::getLastInvoice(const string& customerId) {
     for (int i = (int)invoices.size() - 1; i >= 0; --i) {
-        if (invoices[i].getCustomerId() == customerId) return &invoices[i];
+        if (invoices[(size_t)i].getCustomerId() == customerId) return &invoices[(size_t)i];
     }
     return nullptr;
 }
 
-vector<Invoice> SessionManager::getInvoicesByCustomer(const string& customerId) {
-    vector<Invoice> res;
+MyVector<Invoice> SessionManager::getInvoicesByCustomer(const string& customerId) {
+    MyVector<Invoice> res;
     for (auto& inv : invoices) {
         if (inv.getCustomerId() == customerId) res.push_back(inv);
     }
     return res;
 }
 
+void SessionManager::sortInvoicesByAmount(bool ascending) {
+    if (ascending) {
+        invoices.sortAscending();  // Su dung operator> cua Invoice
+    } else {
+        invoices.sortDescending(); // Su dung operator< cua Invoice
+    }
+}
+
+void SessionManager::sortInvoicesByDate(bool ascending) {
+    if (ascending) {
+        invoices.sort([](const Invoice& a, const Invoice& b) {
+            return a.getDate() < b.getDate();
+        });
+    } else {
+        invoices.sort([](const Invoice& a, const Invoice& b) {
+            return a.getDate() > b.getDate();
+        });
+    }
+}
+
 bool SessionManager::startSession(const string& customerId, const string& stationId,
-                                  const string& portId, StationManager& sm) {
-    // 1. Kiem tra xem khach hang da co phien sac nao dang dien ra hay chua
+                                  const string& portId, StationManager& sm, UserManager& um) {
     if (getActiveSession(customerId) != nullptr) return false;
 
-    // 2. Kiem tra tinh kha dung cua tram va cong sac
     ChargingStation* st = sm.getStationById(stationId);
     if (!st) return false;
 
+    Customer* c = um.getCustomerById(customerId);
+    if (c && c->getVehicle()) {
+        if (!st->isVehicleSupported(*c->getVehicle())) {
+            return false;
+        }
+    }
+
     ChargingPort* p = st->getPortById(portId);
     if (p && p->getStatus() == AVAILABLE) {
-        // Sinh ma phien sac tuong ung theo timestamp
         string sId = "SES_" + to_string(time(0));
         ChargingSession ses(sId, customerId, stationId, portId, time(0));
         sessions.push_back(ses);
 
-        // Cap nhat trang thai cong sang OCCUPIED
         p->setStatus(OCCUPIED);
         p->setCurrentSessionId(sId);
         return true;
@@ -557,26 +730,45 @@ bool SessionManager::endSession(const string& customerId, StationManager& sm, Us
             if (st) {
                 ChargingPort* p = st->getPortById(s.getPortId());
                 if (p) {
-                    // Tinh dien nang tieu thu (Mo phong 1 giay thuc = 1 phut sac)
+                    Customer* c = um.getCustomerById(customerId);
+                    float price = p->getPricePerKWh();
+                    if (price <= 0.0f) price = 3500.0f;
+
                     float simulatedHours = (duration * 60.0f) / 3600.0f;
                     float energy = p->getPowerKW() * simulatedHours;
-                    if (energy < 0.5f) energy = 0.5f; // Toi thieu 0.5 kWh cho demo
-                    float totalCost = energy * p->getPricePerKWh();
+                    if (energy < 0.2f) energy = 0.2f;
 
-                    // Tru tien vao tai khoan cua khach
-                    Customer* c = um.getCustomerById(customerId);
                     if (c) {
-                        c->deductBalance(totalCost);
+                        float cap = c->getBatteryCapacity();
+                        if (cap <= 0.0f) cap = 75.0f;
+                        float maxNeededKWh = cap * (100.0f - c->getBatteryPercent()) / 100.0f;
+                        if (maxNeededKWh < 0.0f) maxNeededKWh = 0.0f;
+                        if (energy > maxNeededKWh) {
+                            energy = maxNeededKWh;
+                        }
                     }
 
-                    // Ket thuc phien sac
+                    float totalCost = st->calculateServiceCost(energy, price);
+
+                    if (c && totalCost > c->getBalance()) {
+                        totalCost = c->getBalance();
+                        energy = totalCost / price;
+                    }
+
+                    if (c) {
+                        float cap = c->getBatteryCapacity();
+                        if (cap <= 0.0f) cap = 75.0f;
+                        float addedPct = (energy / cap) * 100.0f;
+                        c->setBatteryPercent(c->getBatteryPercent() + addedPct);
+                        c->deductBalance(totalCost);
+                    }
+                    st->addMeterKWh(energy);
+
                     s.endSession(endT, energy, totalCost);
 
-                    // Tra cong sac ve trang thai AVAILABLE
                     p->setStatus(AVAILABLE);
                     p->setCurrentSessionId("");
 
-                    // Sinh hoa don thanh toan
                     string invId = "INV_" + to_string(time(0));
                     invoices.push_back(Invoice(invId, s.getSessionId(), customerId, totalCost, endT));
                     return true;
@@ -585,6 +777,68 @@ bool SessionManager::endSession(const string& customerId, StationManager& sm, Us
         }
     }
     return false;
+}
+
+bool SessionManager::swapBattery(const string& customerId, const string& swapStationId,
+                                 StationManager& sm, UserManager& um,
+                                 string& outMsg, float& outKWh, float& outCost) {
+    Customer* c = um.getCustomerById(customerId);
+    if (!c || !c->getVehicle()) {
+        outMsg = "Không tìm thấy thông tin khách hàng hoặc phương tiện!";
+        return false;
+    }
+
+    SwapStation* sw = sm.getSwapStationById(swapStationId);
+    if (!sw) {
+        outMsg = "Không tìm thấy tủ đổi pin!";
+        return false;
+    }
+
+    if (!sw->isVehicleSupported(*c->getVehicle())) {
+        outMsg = "Phương tiện của bạn là " + c->getVehicleTypeName() +
+                 " – Chỉ hỗ trợ sạc tại Trạm sạc, KHÔNG thể đổi pin tại Tủ đổi pin xe máy!";
+        return false;
+    }
+
+    if (c->getBatteryPercent() >= 99.9f) {
+        outMsg = "Pin xe máy điện của bạn đã đầy 100%, không cần đổi pin!";
+        return false;
+    }
+
+    if (sw->getAvailableBatteries() <= 0) {
+        outMsg = "Tủ đổi pin này hiện đã hết pin đầy khả dụng! Vui lòng chọn tủ khác.";
+        return false;
+    }
+
+    float fee = sw->calculateServiceCost(0.0f, sw->getSwapFee());
+    if (c->getBalance() < fee) {
+        outMsg = "Số dư ví không đủ để thanh toán phí đổi pin (" + to_string((long long)fee) + " VNĐ)!";
+        return false;
+    }
+
+    float cap = c->getBatteryCapacity();
+    if (cap <= 0.0f) cap = 3.5f;
+    float energyAdded = cap * (100.0f - c->getBatteryPercent()) / 100.0f;
+    if (energyAdded < 0.1f) energyAdded = 0.1f;
+
+    sw->consumeOneBattery();
+    sw->addMeterKWh(energyAdded);
+    c->setBatteryPercent(100.0f);
+    c->deductBalance(fee);
+
+    long long nowTs = time(0);
+    string sId = "SWP_" + to_string(nowTs);
+    ChargingSession ses(sId, customerId, swapStationId, "SWAP", nowTs);
+    ses.endSession(nowTs, energyAdded, fee);
+    sessions.push_back(ses);
+
+    string invId = "INV_" + to_string(nowTs);
+    invoices.push_back(Invoice(invId, sId, customerId, fee, nowTs));
+
+    outKWh = energyAdded;
+    outCost = fee;
+    outMsg = "Đổi pin xe máy điện thành công! Pin mới đã đạt 100% dung lượng.";
+    return true;
 }
 
 float SessionManager::getTotalRevenue() const {
@@ -603,6 +857,16 @@ float SessionManager::getTotalEnergyConsumed() const {
     return sum;
 }
 
+float SessionManager::getStationTotalKWh(const string& stationId) const {
+    float sum = 0.0f;
+    for (const auto& s : sessions) {
+        if (s.getStationId() == stationId) {
+            sum += s.getEnergyKWh();
+        }
+    }
+    return sum;
+}
+
 // =====================================================================
 // CAI DAT LOP DATA MANAGER
 // =====================================================================
@@ -611,6 +875,14 @@ void DataManager::loadAll(UserManager& um, StationManager& sm, SessionManager& s
     um.loadData();
     sm.loadData();
     sem.loadData();
+
+    for (auto& st : sm.getStations()) {
+        st.setTotalKWh(sem.getStationTotalKWh(st.getStationId()));
+    }
+    for (auto& sw : sm.getSwapStations()) {
+        float recorded = sem.getStationTotalKWh(sw.getStationId());
+        if (recorded > sw.getTotalKWh()) sw.setTotalKWh(recorded);
+    }
 }
 
 void DataManager::saveAll(UserManager& um, StationManager& sm, SessionManager& sem) {
