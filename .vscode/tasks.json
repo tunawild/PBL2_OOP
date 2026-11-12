@@ -11,6 +11,8 @@
                 "main.cpp",
                 "EVC_System/Source Files/Models.cpp",
                 "EVC_System/Source Files/Managers.cpp",
+                "EVC_System/Source Files/Theme.cpp",
+                "EVC_System/Source Files/UIComponents.cpp",
                 "EVC_System/Source Files/UI.cpp",
                 "-I.",
                 "-I${workspaceFolder}/EVC_System/Header Files",

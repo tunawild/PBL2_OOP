@@ -1,46 +1,24 @@
 #include "UI.h"
-#define RAYGUI_IMPLEMENTATION
-#include "raygui.h"
-#include <string.h>
+#include <cstring>
 #include <iostream>
 #include <algorithm>
 #include <ctime>
 #include <iomanip>
 #include <sstream>
 #include <cmath>
+#include <cstdlib>
 
 using namespace std;
+using namespace Theme;
 
 // =====================================================================
-// BẢNG MÃ UNICODE TIẾNG VIỆT ĐẦY ĐỦ CHO PHÔNG CHỮ (DÙNG MyVector<int>)
-// =====================================================================
-
-static MyVector<int> getVietnameseCodepoints() {
-    MyVector<int> cp;
-    for (int i = 32; i <= 126; i++) cp.push_back(i);        // Ký tự ASCII cơ bản (32 - 126)
-    for (int i = 160; i <= 255; i++) cp.push_back(i);       // Latin-1 Supplement (À, Á, Â,...)
-    for (int i = 0x0100; i <= 0x024F; i++) cp.push_back(i); // Latin Extended-A và Latin Extended-B (Toàn bộ Ơ, ơ, Ư, ư, Ă, ă, Đ, đ...)
-    for (int i = 0x1EA0; i <= 0x1EF9; i++) cp.push_back(i); // Latin Extended Additional (Toàn bộ âm tiết tiếng Việt có dấu)
-    cp.push_back(0x2010);
-    cp.push_back(0x2013);
-    cp.push_back(0x2014);
-    cp.push_back(0x2018);
-    cp.push_back(0x2019);
-    cp.push_back(0x201C);
-    cp.push_back(0x201D);
-    cp.push_back(0x2022);
-    cp.push_back(0x2026);
-    cp.push_back(0x20AB);
-    cp.push_back(0x2212);
-    return cp;
-}
-
-// =====================================================================
-// CAC HAM HO TRO DINH DANG (FORMAT HELPERS)
+// CAC HAM HO TRO DINH DANG CHUOI TIENG VIET & SO TIEN / THOI GIAN
 // =====================================================================
 
 static string formatMoney(float amount) {
-    long long val = (long long)amount;
+    long long val = (long long)llround(amount);
+    bool neg = (val < 0);
+    if (neg) val = -val;
     string s = to_string(val);
     int n = (int)s.length();
     string res = "";
@@ -49,17 +27,18 @@ static string formatMoney(float amount) {
         res = s[i] + res;
         count++;
         if (count == 3 && i != 0) {
-            res = "," + res;
+            res = "." + res;
             count = 0;
         }
     }
-    return res + " VNĐ";
+    return (neg ? "-" : "") + res + " VND";
 }
 
 static string formatTime(long long ts) {
     if (ts <= 0) return "--:--";
     time_t t = (time_t)ts;
     struct tm* tm_info = localtime(&t);
+    if (!tm_info) return "--:--";
     char buf[32];
     strftime(buf, sizeof(buf), "%d/%m/%Y %H:%M", tm_info);
     return string(buf);
@@ -67,8 +46,33 @@ static string formatTime(long long ts) {
 
 static string toLower(const string& str) {
     string res = str;
-    for (char &c : res) c = (char)tolower((unsigned char)c);
+    for (char& c : res) c = (char)tolower((unsigned char)c);
     return res;
+}
+
+// Ve nhan trang thai cong sac theo phong cach mau tham chieu:
+// Trong = Xanh la, Dang sac = Do/Xanh, Bao tri = Cam
+static float drawPortStatusBadge(float x, float y, PortStatus st) {
+    float fs = S(13.5f);
+    switch (st) {
+        case AVAILABLE:
+            return UI::Badge(x, y, "Trống", SUCCESS, SUCCESS_SOFT, fs);
+        case OCCUPIED:
+            return UI::Badge(x, y, "Đang sạc", DANGER, DANGER_SOFT, fs);
+        case MAINTENANCE:
+            return UI::Badge(x, y, "Bảo trì", WARNING, WARNING_SOFT, fs);
+        default:
+            return UI::Badge(x, y, "Lỗi", DANGER, DANGER_SOFT, fs);
+    }
+}
+
+static Color portStatusColor(PortStatus st) {
+    switch (st) {
+        case AVAILABLE:   return SUCCESS;
+        case OCCUPIED:    return DANGER;
+        case MAINTENANCE: return WARNING;
+        default:          return DANGER;
+    }
 }
 
 // =====================================================================
@@ -77,23 +81,31 @@ static string toLower(const string& str) {
 
 AppUI::AppUI(UserManager& u, StationManager& s, SessionManager& se)
     : um(u), sm(s), sem(se), currentState(STATE_LOGIN),
-      loginUsernameActive(false), loginPasswordActive(false), showLoginPassword(false), loginError(false), loginErrorMsg(""),
+      loginUsernameActive(false), loginPasswordActive(false), showLoginPassword(false),
+      loginError(false), loginErrorMsg(""), errLoginUser(""), errLoginPass(""),
       scrollAdminDashboard(0.0f), scrollAdminStations(0.0f), scrollAdminCustomers(0.0f),
       scrollAdminInvoices(0.0f), scrollCustomerStations(0.0f), scrollCustomerInvoices(0.0f),
-      adminMenuSelected(0),
+      adminMenuSelected(0), customerBalanceSortState(0),
       activeStationName(false), activeStationAddress(false), stationStatusMsg(""), showAddStationForm(false),
+      errStationName(""), errStationAddress(""),
       showEditStationForm(false), editStationId(""), activeEditStationName(false), activeEditStationAddress(false),
       showAddSwapForm(false), showEditSwapForm(false), editSwapStationId(""), activeSwapField(0),
+      errSwapName(""), errSwapAddress(""), errSwapSlots(""), errSwapFee(""),
       targetStationIdForPort(""), selectedPortType(0), activePortPower(false), activePortPrice(false), showAddPortForm(false),
+      errPortPower(""), errPortPrice(""),
       showEditPortPriceForm(false), editPortStationId(""), editPortId(""), activeEditPortPrice(false),
       activeCustomerSearch(false), showAddCustomerForm(false), newCustVehicleType(0), activeCustField(0), customerStatusMsg(""),
+      errCustUsername(""), errCustPassword(""), errCustName(""), errCustBattery(""), errCustBalance(""),
       showEditCustomerForm(false), editCustId(""), editCustVehicleType(0), activeEditCustField(0),
       activeInvoiceSearch(false),
       showTopupModal(false), topupTargetCustomerId(""), activeAdminTopup(false), adminTopupMsg(""),
       customerTab(0), customerErrorMsg(""), customerSuccessMsg(""),
       custProfileVehicleType(0), activeCustProfileField(0),
+      errProfileName(""), errProfileBattery(""), errProfileBatPct(""), errOldPass(""), errNewPass(""),
       receiptInvoiceId(""), receiptStationName(""), receiptPortId(""), receiptKWh(0.0f), receiptCost(0.0f),
-      receiptRemainingBal(0.0f), receiptFinalBatPct(0.0f), receiptStopReason("")
+      receiptRemainingBal(0.0f), receiptFinalBatPct(0.0f), receiptStopReason(""),
+      pendingConfirm(CONFIRM_NONE), confirmTitle(""), confirmMessage(""), confirmOkLabel(""),
+      confirmTargetId1(""), confirmTargetId2("")
 {
     uiFont.texture.id = 0;
     loginBgTexture.id = 0;
@@ -148,10 +160,7 @@ AppUI::AppUI(UserManager& u, StationManager& s, SessionManager& se)
 }
 
 AppUI::~AppUI() {
-    if (uiFont.texture.id != 0) {
-        UnloadFont(uiFont);
-        uiFont.texture.id = 0;
-    }
+    Theme::UnloadFonts();
     if (loginBgTexture.id != 0) {
         UnloadTexture(loginBgTexture);
         loginBgTexture.id = 0;
@@ -159,25 +168,8 @@ AppUI::~AppUI() {
 }
 
 void AppUI::Init() {
-    GuiLoadStyleDefault();
-
-    MyVector<int> vnCodepoints = getVietnameseCodepoints();
-
-    if (FileExists("C:\\Windows\\Fonts\\segoeui.ttf")) {
-        uiFont = LoadFontEx("C:\\Windows\\Fonts\\segoeui.ttf", 36, vnCodepoints.begin(), (int)vnCodepoints.size());
-        if (uiFont.texture.id != 0) {
-            GenTextureMipmaps(&uiFont.texture);
-            SetTextureFilter(uiFont.texture, TEXTURE_FILTER_BILINEAR);
-            GuiSetFont(uiFont);
-        }
-    } else if (FileExists("C:\\Windows\\Fonts\\arial.ttf")) {
-        uiFont = LoadFontEx("C:\\Windows\\Fonts\\arial.ttf", 36, vnCodepoints.begin(), (int)vnCodepoints.size());
-        if (uiFont.texture.id != 0) {
-            GenTextureMipmaps(&uiFont.texture);
-            SetTextureFilter(uiFont.texture, TEXTURE_FILTER_BILINEAR);
-            GuiSetFont(uiFont);
-        }
-    }
+    Theme::LoadFonts();
+    uiFont = Theme::GetFont(Theme::REGULAR, S(Theme::FS_BODY));
 
     if (FileExists("assets/login_bg.png")) {
         loginBgTexture = LoadTexture("assets/login_bg.png");
@@ -191,7 +183,35 @@ void AppUI::Init() {
         }
     }
 
-    GuiSetStyle(DEFAULT, TEXT_SIZE, 19);
+    // Tu dong focus o Ten dang nhap khi khoi dong
+    UI::FocusTextBox(loginUsername);
+}
+
+void AppUI::ClearStationForms() {
+    showAddStationForm = false;
+    showEditStationForm = false;
+    showAddSwapForm = false;
+    showEditSwapForm = false;
+    showAddPortForm = false;
+    showEditPortPriceForm = false;
+    errStationName = "";
+    errStationAddress = "";
+    errSwapName = "";
+    errSwapAddress = "";
+    errSwapSlots = "";
+    errSwapFee = "";
+    errPortPower = "";
+    errPortPrice = "";
+}
+
+void AppUI::AskConfirm(ConfirmAction action, const string& title, const string& msg,
+                       const string& okLabel, const string& id1, const string& id2) {
+    pendingConfirm = action;
+    confirmTitle = title;
+    confirmMessage = msg;
+    confirmOkLabel = okLabel;
+    confirmTargetId1 = id1;
+    confirmTargetId2 = id2;
 }
 
 void AppUI::loadCustomerProfileFields(Customer* c) {
@@ -205,56 +225,35 @@ void AppUI::loadCustomerProfileFields(Customer* c) {
     custProfileVehicleType = (int)c->getVehicleType();
     memset(custOldPassword, 0, sizeof(custOldPassword));
     memset(custNewPassword, 0, sizeof(custNewPassword));
+    errProfileName = "";
+    errProfileBattery = "";
+    errProfileBatPct = "";
+    errOldPass = "";
+    errNewPass = "";
 }
 
 void AppUI::DrawVerticalScrollbar(Rectangle viewArea, float contentHeight, float& scrollOffset) {
-    float maxScroll = contentHeight - viewArea.height;
-    if (maxScroll < 0.0f) maxScroll = 0.0f;
-
-    if (!showTopupModal && CheckCollisionPointRec(GetMousePosition(), viewArea)) {
-        float wheel = GetMouseWheelMove();
-        if (wheel != 0.0f) {
-            scrollOffset -= wheel * 42.0f;
-        }
-    }
-
-    if (scrollOffset < 0.0f) scrollOffset = 0.0f;
-    if (scrollOffset > maxScroll) scrollOffset = maxScroll;
-
-    if (maxScroll > 0.0f) {
-        float barX = viewArea.x + viewArea.width - 8.0f;
-        DrawRectangleRounded((Rectangle){ barX, viewArea.y + 2.0f, 6.0f, viewArea.height - 4.0f }, 0.5f, 4, (Color){ 226, 232, 240, 255 });
-        float thumbH = fmaxf(30.0f, (viewArea.height / contentHeight) * (viewArea.height - 4.0f));
-        float thumbY = viewArea.y + 2.0f + (scrollOffset / maxScroll) * (viewArea.height - 4.0f - thumbH);
-        DrawRectangleRounded((Rectangle){ barX, thumbY, 6.0f, thumbH }, 0.5f, 4, (Color){ 100, 116, 139, 220 });
-    }
+    UI::ScrollArea(viewArea, contentHeight, scrollOffset);
 }
 
 void AppUI::DrawTextUI(const string& text, float posX, float posY, float fontSize, Color color) {
-    if (uiFont.texture.id != 0) {
-        float spacing = (fontSize <= 15.0f) ? 0.0f : 0.5f;
-        DrawTextEx(uiFont, text.c_str(), (Vector2){ posX, posY }, fontSize, spacing, color);
-    } else {
-        DrawText(text.c_str(), (int)posX, (int)posY, (int)fontSize, color);
-    }
+    Theme::Text(text, posX, posY, fontSize, color, Theme::REGULAR);
 }
 
 void AppUI::DrawTextUICentered(const string& text, float posY, float fontSize, Color color) {
-    float textW = 0.0f;
-    float spacing = (fontSize <= 15.0f) ? 0.0f : 0.5f;
-    if (uiFont.texture.id != 0) {
-        Vector2 sz = MeasureTextEx(uiFont, text.c_str(), fontSize, spacing);
-        textW = sz.x;
-    } else {
-        textW = (float)MeasureText(text.c_str(), (int)fontSize);
-    }
-    float posX = ((float)GetScreenWidth() - textW) / 2.0f;
-    DrawTextUI(text, posX, posY, fontSize, color);
+    float tw = Theme::TextWidth(text, fontSize, Theme::BOLD);
+    float posX = ((float)GetScreenWidth() - tw) / 2.0f;
+    Theme::Text(text, posX, posY, fontSize, color, Theme::BOLD);
 }
 
 void AppUI::UpdateDrawFrame() {
     BeginDrawing();
-    ClearBackground((Color){ 245, 247, 250, 255 });
+    ClearBackground(Theme::BG);
+
+    UI::BeginFrame();
+
+    bool modalOpen = (showTopupModal || pendingConfirm != CONFIRM_NONE);
+    UI::SetInputEnabled(!modalOpen);
 
     switch (currentState) {
         case STATE_LOGIN:             DrawLogin(); break;
@@ -267,15 +266,95 @@ void AppUI::UpdateDrawFrame() {
         case STATE_CUSTOMER_RECEIPT:  DrawCustomerReceipt(); break;
     }
 
+    UI::SetInputEnabled(true);
+
     if (showTopupModal) {
         DrawAdminTopupModal();
     }
+    if (pendingConfirm != CONFIRM_NONE) {
+        DrawConfirmModal();
+    }
+
+    toast.Draw();
+    UI::EndFrame();
 
     EndDrawing();
 }
 
 // =====================================================================
-// 1. MAN HINH DANG NHAP (LOGIN SCREEN) - CHE MAT KHAU & NUT HIEN/AN
+// HOP THOAI XAC NHAN THAO TAC NGUY HIEM (XOA / DANG XUAT)
+// =====================================================================
+
+void AppUI::DrawConfirmModal() {
+    bool isDanger = (pendingConfirm != CONFIRM_LOGOUT);
+    int res = UI::Dialog(confirmTitle, confirmMessage, confirmOkLabel, "Hủy bỏ", isDanger);
+    if (res == 1) {
+        switch (pendingConfirm) {
+            case CONFIRM_LOGOUT: {
+                um.logout();
+                currentState = STATE_LOGIN;
+                memset(loginUsername, 0, sizeof(loginUsername));
+                memset(loginPassword, 0, sizeof(loginPassword));
+                loginError = false;
+                loginErrorMsg = "";
+                errLoginUser = "";
+                errLoginPass = "";
+                autoSave();
+                UI::FocusTextBox(loginUsername);
+                toast.Show("Đã đăng xuất.", UI::TOAST_INFO);
+                break;
+            }
+            case CONFIRM_DELETE_STATION: {
+                if (sm.deleteStation(confirmTargetId1)) {
+                    autoSave();
+                    stationStatusMsg = "Đã xóa trạm sạc " + confirmTargetId1 + " thành công!";
+                    toast.Show(stationStatusMsg, UI::TOAST_SUCCESS);
+                } else {
+                    stationStatusMsg = "Không thể xóa trạm vì đang có cổng đang phục vụ sạc!";
+                    toast.Show(stationStatusMsg, UI::TOAST_ERROR);
+                }
+                break;
+            }
+            case CONFIRM_DELETE_PORT: {
+                if (sm.deletePort(confirmTargetId1, confirmTargetId2)) {
+                    autoSave();
+                    stationStatusMsg = "Đã xóa cổng " + confirmTargetId2 + " (Trạm " + confirmTargetId1 + ") thành công!";
+                    toast.Show(stationStatusMsg, UI::TOAST_SUCCESS);
+                } else {
+                    stationStatusMsg = "Không thể xóa cổng sạc đang phục vụ xe!";
+                    toast.Show(stationStatusMsg, UI::TOAST_ERROR);
+                }
+                break;
+            }
+            case CONFIRM_DELETE_SWAP: {
+                if (sm.deleteSwapStation(confirmTargetId1)) {
+                    autoSave();
+                    stationStatusMsg = "Đã xóa tủ đổi pin " + confirmTargetId1 + " thành công!";
+                    toast.Show(stationStatusMsg, UI::TOAST_SUCCESS);
+                }
+                break;
+            }
+            case CONFIRM_DELETE_CUSTOMER: {
+                if (sem.getActiveSession(confirmTargetId1) != nullptr) {
+                    customerStatusMsg = "Không thể xóa khách hàng đang có phiên sạc hoạt động!";
+                    toast.Show(customerStatusMsg, UI::TOAST_ERROR);
+                } else if (um.deleteCustomer(confirmTargetId1)) {
+                    autoSave();
+                    customerStatusMsg = "Đã xóa khách hàng " + confirmTargetId1 + " thành công!";
+                    toast.Show(customerStatusMsg, UI::TOAST_SUCCESS);
+                }
+                break;
+            }
+            default: break;
+        }
+        pendingConfirm = CONFIRM_NONE;
+    } else if (res == 2) {
+        pendingConfirm = CONFIRM_NONE;
+    }
+}
+
+// =====================================================================
+// 1. MAN HINH DANG NHAP (THIET KE GIONG HINH THAM CHIEU BÁCH KHOA)
 // =====================================================================
 
 void AppUI::DrawLogin() {
@@ -283,12 +362,13 @@ void AppUI::DrawLogin() {
     float screenH = (float)GetScreenHeight();
 
     float splitX = screenW * 0.50f;
-    Color rightBg = (Color){ 241, 246, 254, 255 };
+    Color rightBg = Color{ 244, 247, 252, 255 };
 
-    float fadeW = 290.0f;
-    float fadeStart = splitX - 160.0f;
+    float fadeW = S(220.0f);
+    float fadeStart = splitX - S(90.0f);
     float fadeEnd = fadeStart + fadeW;
 
+    // --- Vung ben trai: Anh toa nha truong Bach Khoa + Gradient chuyen muot ---
     if (loginBgTexture.id != 0) {
         float tw = (float)loginBgTexture.width;
         float th = (float)loginBgTexture.height;
@@ -300,300 +380,383 @@ void AppUI::DrawLogin() {
 
         Rectangle sourceRec = { sx, sy, sw, sh };
         Rectangle destRec = { 0, 0, fadeEnd, screenH };
-        DrawTexturePro(loginBgTexture, sourceRec, destRec, (Vector2){ 0, 0 }, 0.0f, WHITE);
+        DrawTexturePro(loginBgTexture, sourceRec, destRec, Vector2{ 0, 0 }, 0.0f, WHITE);
 
-        DrawRectangleGradientV(0, (int)(screenH * 0.45f), (int)fadeEnd, (int)(screenH * 0.55f), (Color){ 0, 0, 0, 0 }, (Color){ 15, 30, 65, 245 });
-        DrawRectangleGradientV(0, 0, (int)fadeEnd, 130, (Color){ 15, 30, 65, 180 }, (Color){ 0, 0, 0, 0 });
+        // Overlay toi o phan chan anh de cum chu trang ben trai noi bat ro net
+        DrawRectangleGradientV(0, (int)(screenH * 0.52f), (int)fadeEnd, (int)(screenH * 0.48f) + 2,
+                               Color{ 8, 15, 32, 0 }, Color{ 8, 15, 32, 225 });
     } else {
-        DrawRectangleGradientV(0, 0, (int)fadeEnd, (int)screenH, (Color){ 30, 64, 175, 255 }, (Color){ 15, 30, 65, 255 });
+        DrawRectangleGradientV(0, 0, (int)fadeEnd, (int)screenH, PRIMARY, PRIMARY_DARK);
     }
 
-    DrawRectangleGradientH((int)fadeStart, 0, (int)fadeW, (int)screenH, (Color){ rightBg.r, rightBg.g, rightBg.b, 0 }, rightBg);
-    DrawRectangleGradientH((int)(fadeStart + fadeW * 0.45f), 0, (int)(fadeW * 0.55f), (int)screenH, (Color){ rightBg.r, rightBg.g, rightBg.b, 0 }, (Color){ rightBg.r, rightBg.g, rightBg.b, 200 });
+    DrawRectangleGradientH((int)fadeStart, 0, (int)fadeW, (int)screenH,
+                           Color{ rightBg.r, rightBg.g, rightBg.b, 0 }, rightBg);
+    DrawRectangleGradientH((int)(fadeStart + fadeW * 0.45f), 0, (int)(fadeW * 0.55f), (int)screenH,
+                           Color{ rightBg.r, rightBg.g, rightBg.b, 0 }, Color{ rightBg.r, rightBg.g, rightBg.b, 220 });
     DrawRectangle((int)fadeEnd - 1, 0, (int)(screenW - fadeEnd + 2), (int)screenH, rightBg);
 
-    DrawTextUI("TRƯỜNG ĐẠI HỌC BÁCH KHOA – ĐẠI HỌC ĐÀ NẴNG", 35, 30, 16, WHITE);
-    DrawTextUI("KHOA CÔNG NGHỆ THÔNG TIN", 35, 56, 15, (Color){ 250, 204, 21, 255 });
+    // --- Cum chu goc duoi ben trai (giong mau "KHÁCH SẠN BÁCH KHOA") ---
+    float leftPad = S(38.0f);
+    float bottomY = screenH - S(195.0f);
 
-    float bottomTextY = screenH - 135.0f;
-    DrawRectangleRounded((Rectangle){ 35, bottomTextY - 34, 250, 28 }, 0.3f, 4, (Color){ 234, 179, 8, 240 });
-    DrawTextUI("ĐỒ ÁN CƠ SỞ LẬP TRÌNH (PBL2)", 48, bottomTextY - 28, 14, (Color){ 15, 23, 42, 255 });
+    Rectangle pillBadge = { leftPad, bottomY, S(216.0f), S(32.0f) };
+    Theme::RoundRect(pillBadge, S(16.0f), PRIMARY);
+    Theme::TextCenteredIn("PBL2 QUẢN LÝ TRẠM SẠC", pillBadge, S(13.0f), WHITE, BOLD);
 
-    DrawTextUI("HỆ THỐNG QUẢN LÝ TRẠM SẠC XE ĐIỆN", 35, bottomTextY, 26, WHITE);
-    DrawTextUI("Mô hình điều phối trạm sạc, tủ đổi pin xe máy và thanh toán thông minh", 35, bottomTextY + 38, 15, (Color){ 191, 219, 254, 255 });
-    DrawTextUI("Ngôn ngữ lập trình C++ • Đồ họa Raylib • Kiến trúc Hướng đối tượng OOP", 35, bottomTextY + 66, 14, (Color){ 147, 197, 253, 255 });
+    Theme::Text("TRẠM SẠC BÁCH KHOA", leftPad, bottomY + S(44.0f), S(35.0f), WHITE, BOLD);
+    Theme::Text("54 Nguyễn Lương Bằng, P. Hòa Khánh Bắc,", leftPad, bottomY + S(92.0f), S(16.0f), WHITE, BOLD);
+    Theme::Text("Q. Liên Chiểu, TP. Đà Nẵng", leftPad, bottomY + S(118.0f), S(15.0f), Color{ 226, 232, 240, 255 }, REGULAR);
+    Theme::RoundRect(Rectangle{ leftPad, bottomY + S(150.0f), S(74.0f), S(4.5f) }, S(2.2f), PRIMARY_HOVER);
 
+    // --- Vung ben phai: Card Dang nhap lon, co khung vien mo bao quanh giong mau ---
     float rightW = screenW - splitX;
-    float formW = 390.0f;
-    float cardW = formW + 70.0f;
-    float cardH = 460.0f;
-    float cardX = splitX + (rightW - cardW) / 2.0f;
-    float cardY = (screenH - cardH) / 2.0f;
-    if (cardY < 30.0f) cardY = 30.0f;
+    bool hasErrBanner = loginError && !loginErrorMsg.empty();
 
-    DrawRectangleRounded((Rectangle){ cardX, cardY, cardW, cardH }, 0.04f, 4, WHITE);
-    DrawRectangleRoundedLines((Rectangle){ cardX, cardY, cardW, cardH }, 0.04f, 4, (Color){ 219, 234, 254, 255 });
-    DrawRectangleRounded((Rectangle){ cardX + 25, cardY, cardW - 50, 5 }, 0.5f, 4, (Color){ 234, 179, 8, 255 });
+    float cardW = fmaxf(S(460.0f), screenW * 0.36f);
+    if (cardW > rightW - S(48.0f)) cardW = rightW - S(48.0f);
+    float cardH = hasErrBanner ? S(548.0f) : S(508.0f);
 
-    float formX = cardX + 35.0f;
+    float cardX = floorf(splitX + (rightW - cardW) * 0.46f);
+    float cardY = floorf((screenH - cardH) / 2.0f);
+    if (cardY < S(24.0f)) cardY = S(24.0f);
 
-    DrawRectangleRounded((Rectangle){ formX, cardY + 30, 265, 30 }, 0.3f, 4, (Color){ 254, 243, 199, 255 });
-    DrawRectangleRoundedLines((Rectangle){ formX, cardY + 30, 265, 30 }, 0.3f, 4, (Color){ 245, 158, 11, 255 });
-    DrawTextUI("PBL2 • DỰ ÁN HỆ THỐNG TRẠM SẠC", formX + 14, cardY + 36, 14, (Color){ 180, 83, 9, 255 });
+    // Lop khung vien ngoai mo (outer halo card) + Card trang ben trong
+    float haloPad = S(12.0f);
+    Rectangle outerHalo = { cardX - haloPad, cardY - haloPad, cardW + 2.0f * haloPad, cardH + 2.0f * haloPad };
+    Theme::Shadow(outerHalo, S(22.0f), 1.25f);
+    Theme::RoundRect(outerHalo, S(22.0f), Color{ 255, 255, 255, 155 });
+    Theme::RoundRectLines(outerHalo, S(22.0f), 1.2f, Color{ 226, 232, 240, 220 });
 
-    DrawTextUI("ĐĂNG NHẬP HỆ THỐNG", formX, cardY + 72, 28, (Color){ 30, 58, 138, 255 });
-    DrawTextUI("Quản lý và vận hành trạm sạc & tủ đổi pin xe điện", formX, cardY + 106, 14, (Color){ 100, 116, 139, 255 });
+    Rectangle cardRect = { cardX, cardY, cardW, cardH };
+    Theme::RoundRect(cardRect, S(16.0f), SURFACE);
+    Theme::RoundRectLines(cardRect, S(16.0f), 1.2f, BORDER_SOFT);
 
-    Rectangle userBox = { formX, cardY + 164, formW, 44 };
-    Rectangle passBox = { formX, cardY + 248, formW - 78.0f, 44 };
-    Rectangle togglePassBtn = { formX + formW - 72.0f, cardY + 248, 72.0f, 44 };
-    Rectangle loginBtn = { formX, cardY + 316, formW, 48 };
+    float padX = S(38.0f);
+    float formX = cardX + padX;
+    float formW = cardW - 2.0f * padX;
+    float cy = cardY + S(38.0f);
 
-    if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
-        Vector2 mouse = GetMousePosition();
-        if (CheckCollisionPointRec(mouse, userBox)) {
-            loginUsernameActive = true;
-            loginPasswordActive = false;
-        } else if (CheckCollisionPointRec(mouse, passBox)) {
-            loginPasswordActive = true;
-            loginUsernameActive = false;
-        } else if (!CheckCollisionPointRec(mouse, loginBtn) && !CheckCollisionPointRec(mouse, togglePassBtn)) {
-            loginUsernameActive = false;
-            loginPasswordActive = false;
-        }
+    // Tieu de & Subtitle
+    Theme::Text("Đăng nhập hệ thống", formX, cy, S(28.0f), TEXT, BOLD);
+    cy += S(38.0f);
+    Theme::Text("Trạm Sạc Xe Điện Bách Khoa – Đà Nẵng", formX, cy, S(15.5f), TEXT_SECONDARY, REGULAR);
+    cy += S(40.0f);
+
+    // O Ten dang nhap
+    Theme::Text("Tên đăng nhập", formX, cy, S(15.5f), TEXT, BOLD);
+    cy += S(25.0f);
+    Rectangle userBox = { formX, cy, formW, S(48.0f) };
+    bool enterUser = UI::TextBox(userBox, loginUsername, sizeof(loginUsername),
+                                 "Nhập tên đăng nhập (vd: admin, khach1)",
+                                 UI::TB_NONE, false, !errLoginUser.empty(), S(16.0f));
+    cy += S(52.0f);
+    if (!errLoginUser.empty()) {
+        UI::FieldError(formX, cy, errLoginUser);
+    }
+    cy += S(16.0f);
+
+    // O Mat khau (Full width) + Checkbox "Hien mat khau" ben duoi
+    Theme::Text("Mật khẩu", formX, cy, S(15.5f), TEXT, BOLD);
+    cy += S(25.0f);
+    Rectangle passBox = { formX, cy, formW, S(48.0f) };
+    bool enterPass = UI::TextBox(passBox, loginPassword, sizeof(loginPassword),
+                                 "Nhập mật khẩu",
+                                 UI::TB_PASSWORD, showLoginPassword, !errLoginPass.empty(), S(16.0f));
+    cy += S(52.0f);
+    if (!errLoginPass.empty()) {
+        UI::FieldError(formX, cy, errLoginPass);
+        cy += S(16.0f);
+    } else {
+        cy += S(6.0f);
     }
 
-    if (IsKeyPressed(KEY_TAB)) {
-        if (loginUsernameActive) {
-            loginUsernameActive = false;
-            loginPasswordActive = true;
-        } else if (loginPasswordActive) {
-            loginPasswordActive = false;
-            loginUsernameActive = true;
-        }
-    }
+    UI::Checkbox(formX, cy, showLoginPassword, "Hiện mật khẩu", 15.0f);
+    cy += S(38.0f);
 
-    bool enterTriggeredLogin = false;
-    if (IsKeyPressed(KEY_ENTER)) {
-        if (loginUsernameActive) {
-            loginUsernameActive = false;
-            loginPasswordActive = true;
-        } else if (loginPasswordActive) {
-            enterTriggeredLogin = true;
-        }
-    }
+    // Nut Dang nhap xanh duong
+    Rectangle loginBtn = { formX, cy, formW, S(50.0f) };
+    bool clickedLogin = UI::Button(loginBtn, "Đăng nhập", UI::BTN_PRIMARY, false, S(17.5f));
 
-    DrawTextUI("Tên đăng nhập (Username):", formX, cardY + 140, 15, (Color){ 30, 41, 59, 255 });
-    GuiTextBox(userBox, loginUsername, 64, loginUsernameActive);
-    if (loginUsernameActive) {
-        DrawRectangleRoundedLines((Rectangle){ userBox.x - 2, userBox.y - 2, userBox.width + 4, userBox.height + 4 }, 0.1f, 4, (Color){ 234, 179, 8, 255 });
-    }
+    if (enterUser && strlen(loginPassword) == 0) {
+        UI::FocusTextBox(loginPassword);
+    } else if (clickedLogin || enterPass || (enterUser && strlen(loginPassword) > 0)) {
+        errLoginUser = "";
+        errLoginPass = "";
+        loginError = false;
+        loginErrorMsg = "";
 
-    DrawTextUI("Mật khẩu (Password):", formX, cardY + 224, 15, (Color){ 30, 41, 59, 255 });
-    GuiTextBox(passBox, loginPassword, 64, loginPasswordActive);
-    if (!showLoginPassword) {
-        DrawRectangle((int)passBox.x + 2, (int)passBox.y + 2, (int)passBox.width - 4, (int)passBox.height - 4,
-                      loginPasswordActive ? (Color){ 255, 255, 255, 255 } : (Color){ 248, 250, 252, 255 });
-        string masked(strlen(loginPassword), '*');
-        if (loginPasswordActive && ((int)(GetTime() * 2.0) % 2 == 0)) {
-            masked += "|";
-        }
-        DrawTextUI(masked, passBox.x + 8, passBox.y + 12, 19, (Color){ 30, 41, 59, 255 });
-    }
-    if (loginPasswordActive) {
-        DrawRectangleRoundedLines((Rectangle){ passBox.x - 2, passBox.y - 2, passBox.width + 4, passBox.height + 4 }, 0.1f, 4, (Color){ 234, 179, 8, 255 });
-    }
-
-    if (GuiButton(togglePassBtn, showLoginPassword ? "Ẩn" : "Hiện")) {
-        showLoginPassword = !showLoginPassword;
-    }
-
-    Vector2 mousePos = GetMousePosition();
-    bool btnHover = CheckCollisionPointRec(mousePos, loginBtn);
-    bool btnClick = btnHover && IsMouseButtonPressed(MOUSE_BUTTON_LEFT);
-
-    Color btnBg = btnHover ? (Color){ 37, 99, 235, 255 } : (Color){ 30, 64, 175, 255 };
-    Color btnBorder = btnHover ? (Color){ 250, 204, 21, 255 } : (Color){ 234, 179, 8, 255 };
-    DrawRectangleRounded(loginBtn, 0.15f, 4, btnBg);
-    DrawRectangleRoundedLines(loginBtn, 0.15f, 4, btnBorder);
-
-    float btnTxtW = 120.0f;
-    if (uiFont.texture.id != 0) {
-        btnTxtW = MeasureTextEx(uiFont, "ĐĂNG NHẬP", 18, 1.0f).x;
-    }
-    DrawTextUI("ĐĂNG NHẬP", loginBtn.x + (loginBtn.width - btnTxtW) / 2.0f, loginBtn.y + 14, 18, (Color){ 254, 240, 138, 255 });
-
-    if (btnClick || enterTriggeredLogin) {
-        loginUsernameActive = false;
-        loginPasswordActive = false;
-        if (um.login(loginUsername, loginPassword)) {
-            loginError = false;
-            loginErrorMsg = "";
-            if (um.getLoggedInUser()->getRole() == ROLE_ADMIN) {
-                currentState = STATE_ADMIN_DASHBOARD;
-            } else {
-                Customer* c = (Customer*)um.getLoggedInUser();
-                loadCustomerProfileFields(c);
-                if (c && sem.getActiveSession(c->getId()) != nullptr) {
-                    currentState = STATE_CUSTOMER_CHARGING;
-                } else {
-                    customerTab = 0;
-                    currentState = STATE_CUSTOMER_MENU;
-                }
-            }
-        } else {
+        if (strlen(loginUsername) == 0) {
+            errLoginUser = "Vui lòng nhập tên đăng nhập!";
             loginError = true;
-            loginErrorMsg = "Sai tên đăng nhập hoặc mật khẩu!";
+            loginErrorMsg = "Vui lòng điền đầy đủ thông tin đăng nhập.";
+        }
+        if (strlen(loginPassword) == 0) {
+            errLoginPass = "Vui lòng nhập mật khẩu!";
+            loginError = true;
+            loginErrorMsg = "Vui lòng điền đầy đủ thông tin đăng nhập.";
+        }
+
+        if (!loginError) {
+            UI::ClearFocus();
+            if (um.login(loginUsername, loginPassword)) {
+                loginError = false;
+                loginErrorMsg = "";
+                if (um.getLoggedInUser()->getRole() == ROLE_ADMIN) {
+                    currentState = STATE_ADMIN_DASHBOARD;
+                    toast.Show("Xin chào, Quản trị viên (" + um.getLoggedInUser()->getUsername() + ")!", UI::TOAST_SUCCESS);
+                } else {
+                    Customer* c = (Customer*)um.getLoggedInUser();
+                    loadCustomerProfileFields(c);
+                    toast.Show("Xin chào, " + c->getName() + "!", UI::TOAST_SUCCESS);
+                    if (c && sem.getActiveSession(c->getId()) != nullptr) {
+                        currentState = STATE_CUSTOMER_CHARGING;
+                    } else {
+                        customerTab = 0;
+                        currentState = STATE_CUSTOMER_MENU;
+                    }
+                }
+            } else {
+                loginError = true;
+                loginErrorMsg = "Sai tên đăng nhập hoặc mật khẩu!";
+                toast.Show(loginErrorMsg, UI::TOAST_ERROR);
+            }
         }
     }
 
-    if (loginError) {
-        float errW = 240.0f;
-        if (uiFont.texture.id != 0) errW = MeasureTextEx(uiFont, loginErrorMsg.c_str(), 15, 1.0f).x;
-        DrawTextUI(loginErrorMsg, formX + (formW - errW) / 2.0f, cardY + 382.0f, 15, (Color){ 220, 38, 38, 255 });
+    if (hasErrBanner) {
+        Rectangle errRect = { formX, cy + S(60.0f), formW, S(36.0f) };
+        Theme::RoundRect(errRect, S(8.0f), DANGER_SOFT);
+        Theme::RoundRectLines(errRect, S(8.0f), 1.2f, DANGER);
+        Theme::TextCenteredIn(loginErrorMsg, errRect, S(14.5f), DANGER, BOLD);
     }
 
-    DrawTextUI("Dự án PBL2: Lập trình hướng đối tượng (OOP) • Khoa Công nghệ Thông tin", formX - 10, cardY + cardH + 18.0f, 13, (Color){ 100, 116, 139, 255 });
+    // Chu ghi chu o day card
+    Rectangle footRect = { cardX, cardY + cardH - S(38.0f), cardW, S(24.0f) };
+    Theme::TextCenteredIn("Đồ án PBL2: Lập trình hướng đối tượng (OOP) • Khoa CNTT", footRect, S(13.5f), TEXT_MUTED, REGULAR);
 }
 
 // =====================================================================
-// THANH SIDEBAR DIEU HUONG CHO ADMIN
+// SIDEBAR & HEADER CHUNG CHO ADMIN (GIONG MAU THAM CHIEU)
 // =====================================================================
 
 void AppUI::DrawAdminSidebar() {
-    float sideW = 240.0f;
+    float sideW = S(SIDEBAR_W);
     float screenH = (float)GetScreenHeight();
 
-    DrawRectangle(0, 0, (int)sideW, (int)screenH, (Color){ 30, 41, 59, 255 });
+    DrawRectangle(0, 0, (int)sideW, (int)screenH, SIDEBAR);
 
-    DrawRectangle(15, 25, (int)sideW - 30, 60, (Color){ 15, 23, 42, 255 });
-    DrawTextUI("EVC ADMIN", 50, 40, 24, (Color){ 56, 189, 248, 255 });
+    // Tieu de thuong hieu o dinh Sidebar
+    Theme::Text("EVC BÁCH KHOA", S(22.0f), S(24.0f), S(20.0f), WHITE, BOLD);
+    Theme::Text("54 Nguyễn Lương Bằng, ĐN", S(22.0f), S(50.0f), S(13.0f), Color{ 120, 138, 165, 255 }, REGULAR);
+    DrawRectangle((int)S(18.0f), (int)S(82.0f), (int)(sideW - S(36.0f)), 1, Color{ 30, 41, 59, 255 });
 
-    if (GuiButton((Rectangle){ 15, 115, sideW - 30, 48 }, "Bảng điều khiển")) {
+    float navY = S(100.0f);
+    float navH = S(44.0f);
+    float navGap = S(8.0f);
+    float padX = S(16.0f);
+
+    if (UI::NavItem(Rectangle{ padX, navY, sideW - 2.0f * padX, navH }, "Tổng quan", currentState == STATE_ADMIN_DASHBOARD)) {
         currentState = STATE_ADMIN_DASHBOARD;
     }
-    if (GuiButton((Rectangle){ 15, 175, sideW - 30, 48 }, "Trạm Sạc & Đổi Pin")) {
-        currentState = STATE_ADMIN_STATIONS;
-    }
-    if (GuiButton((Rectangle){ 15, 235, sideW - 30, 48 }, "Khách hàng")) {
-        currentState = STATE_ADMIN_CUSTOMERS;
-    }
-    if (GuiButton((Rectangle){ 15, 295, sideW - 30, 48 }, "Hóa đơn & Phiên sạc")) {
-        currentState = STATE_ADMIN_INVOICES;
-    }
+    navY += navH + navGap;
 
-    if (GuiButton((Rectangle){ 15, screenH - 70, sideW - 30, 48 }, "ĐĂNG XUẤT")) {
-        um.logout();
-        currentState = STATE_LOGIN;
-        memset(loginUsername, 0, sizeof(loginUsername));
-        memset(loginPassword, 0, sizeof(loginPassword));
-        loginUsernameActive = false;
-        loginPasswordActive = false;
-        autoSave();
+    if (UI::NavItem(Rectangle{ padX, navY, sideW - 2.0f * padX, navH }, "Trạm sạc & Đổi pin", currentState == STATE_ADMIN_STATIONS)) {
+        currentState = STATE_ADMIN_STATIONS;
+        ClearStationForms();
+        stationStatusMsg = "";
+    }
+    navY += navH + navGap;
+
+    if (UI::NavItem(Rectangle{ padX, navY, sideW - 2.0f * padX, navH }, "Khách hàng", currentState == STATE_ADMIN_CUSTOMERS)) {
+        currentState = STATE_ADMIN_CUSTOMERS;
+        showAddCustomerForm = false;
+        showEditCustomerForm = false;
+        customerStatusMsg = "";
+    }
+    navY += navH + navGap;
+
+    if (UI::NavItem(Rectangle{ padX, navY, sideW - 2.0f * padX, navH }, "Hóa đơn & TT", currentState == STATE_ADMIN_INVOICES)) {
+        currentState = STATE_ADMIN_INVOICES;
     }
 }
 
+void AppUI::DrawAdminHeader(const string& pageTitle, const string& subtitle) {
+    (void)subtitle;
+    float startX = S(SIDEBAR_W);
+    float headerW = (float)GetScreenWidth() - startX;
+    float headerH = S(HEADER_H);
+
+    DrawRectangle((int)startX, 0, (int)headerW, (int)headerH, SURFACE);
+    DrawRectangle((int)startX, (int)headerH - 1, (int)headerW, 1, BORDER_SOFT);
+
+    Theme::Text(pageTitle, startX + S(28.0f), (headerH - S(23.0f)) / 2.0f - 1.0f, S(23.0f), TEXT, BOLD);
+
+    User* u = um.getLoggedInUser();
+    string uname = u ? ("Quản trị viên (" + u->getUsername() + ")") : "Quản trị viên";
+    float rightEdge = (float)GetScreenWidth() - S(28.0f);
+
+    float btnW = S(112.0f);
+    float btnH = S(38.0f);
+    Rectangle logoutBtn = { rightEdge - btnW, (headerH - btnH) / 2.0f, btnW, btnH };
+    if (UI::Button(logoutBtn, "Đăng xuất", UI::BTN_SECONDARY, false, S(15.5f))) {
+        AskConfirm(CONFIRM_LOGOUT, "Xác nhận đăng xuất",
+                   "Bạn có chắc chắn muốn đăng xuất khỏi tài khoản Quản trị viên không?",
+                   "Đăng xuất");
+    }
+
+    float badgeFs = S(14.0f);
+    float badgeW = UI::BadgeWidth("Quản lý", badgeFs);
+    float badgeH = badgeFs + S(10.0f);
+    float badgeX = logoutBtn.x - badgeW - S(14.0f);
+    UI::Badge(badgeX, (headerH - badgeH) / 2.0f, "Quản lý", PRIMARY, PRIMARY_SOFT, badgeFs);
+
+    Theme::TextRightAligned(uname, badgeX - S(12.0f), (headerH - S(16.5f)) / 2.0f - 1.0f, S(16.5f), TEXT, BOLD);
+}
+
 // =====================================================================
-// 2. ADMIN DASHBOARD (THONG KE TONG QUAN TOAN MAN HINH)
+// 2. ADMIN DASHBOARD ("TỔNG QUAN" - 4 CARD THONG KE + GRID TRANG THAI HIEN TAI)
 // =====================================================================
 
 void AppUI::DrawAdminDashboard() {
     DrawAdminSidebar();
+    DrawAdminHeader("Tổng quan", "");
 
-    float startX = 265.0f;
-    float contentW = (float)GetScreenWidth() - startX - 30.0f;
+    float startX = S(SIDEBAR_W) + S(26.0f);
+    float contentW = (float)GetScreenWidth() - startX - S(26.0f);
+    float topY = S(HEADER_H) + S(22.0f);
 
-    DrawTextUI("BẢNG THỐNG KÊ TỔNG QUAN HỆ THỐNG", startX, 25, 28, (Color){ 15, 23, 42, 255 });
-
-    int totalStations = sm.getTotalStations();
-    int totalSwaps = sm.getTotalSwapStations();
     int totalPorts = sm.getTotalPorts();
     int avail = sm.getPortsByStatus(AVAILABLE);
     int occ = sm.getPortsByStatus(OCCUPIED);
-    int maint = sm.getPortsByStatus(MAINTENANCE);
+    int totalCust = (int)um.getCustomers().size();
     float revenue = sem.getTotalRevenue();
-    float energy = sem.getTotalEnergyConsumed();
 
-    float cardSpacing = 20.0f;
-    float cardW = (contentW - 3.0f * cardSpacing) / 4.0f;
-    float cardH = 115.0f;
-    float cardY = 75.0f;
+    // --- Hang 1: 4 Card Thong ke co thanh mau doc ben trai (giong mau tham chieu) ---
+    float gap = S(18.0f);
+    float cardW = (contentW - 3.0f * gap) / 4.0f;
+    float cardH = S(112.0f);
 
-    DrawRectangleRounded((Rectangle){ startX, cardY, cardW, cardH }, 0.1f, 4, (Color){ 224, 242, 254, 255 });
-    DrawTextUI("Trạm sạc / Tủ đổi pin", startX + 18, cardY + 16, 16, (Color){ 3, 105, 161, 255 });
-    DrawTextUI(TextFormat("%d / %d", totalStations, totalSwaps), startX + 18, cardY + 45, 42, (Color){ 2, 132, 199, 255 });
+    auto drawSummaryCard = [&](float x, const string& label, const string& val, Color barColor) {
+        Rectangle r = { x, topY, cardW, cardH };
+        Theme::AccentCard(r, barColor, 12.0f);
+        Theme::Text(label, x + S(22.0f), topY + S(22.0f), S(16.5f), TEXT_SECONDARY, REGULAR);
+        Theme::Text(Theme::TextFit(val, cardW - S(34.0f), S(30.0f), BOLD),
+                    x + S(22.0f), topY + S(54.0f), S(30.0f), TEXT, BOLD);
+    };
 
-    float c2X = startX + (cardW + cardSpacing);
-    DrawRectangleRounded((Rectangle){ c2X, cardY, cardW, cardH }, 0.1f, 4, (Color){ 220, 252, 231, 255 });
-    DrawTextUI("Cổng trống (Available)", c2X + 18, cardY + 16, 16, (Color){ 21, 128, 61, 255 });
-    DrawTextUI(TextFormat("%d / %d", avail, totalPorts), c2X + 18, cardY + 45, 42, (Color){ 22, 163, 74, 255 });
+    drawSummaryCard(startX, "Cổng sạc trống", TextFormat("%d / %d", avail, totalPorts), SUCCESS);
+    drawSummaryCard(startX + (cardW + gap), "Đang sạc", TextFormat("%d", occ), DANGER);
+    drawSummaryCard(startX + 2.0f * (cardW + gap), "Khách hàng", TextFormat("%d", totalCust), PRIMARY);
+    drawSummaryCard(startX + 3.0f * (cardW + gap), "Tổng doanh thu", formatMoney(revenue), WARNING);
 
-    float c3X = startX + 2.0f * (cardW + cardSpacing);
-    DrawRectangleRounded((Rectangle){ c3X, cardY, cardW, cardH }, 0.1f, 4, (Color){ 254, 243, 199, 255 });
-    DrawTextUI("Đang sạc (Occupied)", c3X + 18, cardY + 16, 16, (Color){ 180, 83, 9, 255 });
-    DrawTextUI(TextFormat("%d", occ), c3X + 18, cardY + 45, 42, (Color){ 217, 119, 6, 255 });
+    // --- Tieu de "Trạng thái cổng sạc & tủ đổi pin hiện tại" + Chu thich mau ---
+    float secY = topY + cardH + S(26.0f);
+    Theme::Text("Trạng thái cổng sạc & tủ đổi pin hiện tại", startX, secY, S(20.5f), TEXT, BOLD);
 
-    float c4X = startX + 3.0f * (cardW + cardSpacing);
-    DrawRectangleRounded((Rectangle){ c4X, cardY, cardW, cardH }, 0.1f, 4, (Color){ 254, 226, 226, 255 });
-    DrawTextUI("Bảo trì (Maintenance)", c4X + 18, cardY + 16, 16, (Color){ 185, 28, 28, 255 });
-    DrawTextUI(TextFormat("%d", maint), c4X + 18, cardY + 45, 42, (Color){ 220, 38, 38, 255 });
+    float legX = startX + S(415.0f);
+    float legY = secY + S(3.0f);
+    legX += UI::LegendDot(legX, legY, SUCCESS, "Trống", 15.5f);
+    legX += UI::LegendDot(legX, legY, DANGER, "Đang sạc", 15.5f);
+    UI::LegendDot(legX, legY, WARNING, "Bảo trì", 15.5f);
 
-    float boxW = (contentW - 20.0f) / 2.0f;
-    float boxH = 95.0f;
-    float boxY = cardY + cardH + 18.0f;
+    // --- Luoi Card (4 cot) hien thi tung Cong sac & Tu doi pin ---
+    float gridY = secY + S(38.0f);
+    float gridH = (float)GetScreenHeight() - gridY - S(18.0f);
+    Rectangle viewArea = { startX, gridY, contentW, gridH };
 
-    DrawRectangleRounded((Rectangle){ startX, boxY, boxW, boxH }, 0.1f, 4, (Color){ 238, 242, 255, 255 });
-    DrawTextUI("Tổng doanh thu hệ thống", startX + 22, boxY + 15, 17, (Color){ 67, 56, 202, 255 });
-    DrawTextUI(formatMoney(revenue), startX + 22, boxY + 45, 28, (Color){ 79, 70, 229, 255 });
+    struct GridTile {
+        string code;
+        string subTitle;
+        string bottomText;
+        string badgeText;
+        Color barColor;
+        Color badgeFg;
+        Color badgeBg;
+        Color bottomColor;
+    };
+    MyVector<GridTile> tiles;
 
-    DrawRectangleRounded((Rectangle){ startX + boxW + 20.0f, boxY, boxW, boxH }, 0.1f, 4, (Color){ 243, 232, 255, 255 });
-    DrawTextUI("Tổng điện năng tiêu thụ (Đồng hồ điện tổng)", startX + boxW + 42, boxY + 15, 17, (Color){ 126, 34, 206, 255 });
-    DrawTextUI(TextFormat("%.2f kWh", energy), startX + boxW + 42, boxY + 45, 28, (Color){ 147, 51, 234, 255 });
+    for (auto& st : sm.getStations()) {
+        for (auto& p : st.getPorts()) {
+            GridTile t;
+            t.code = p.getPortId() + " • " + st.getStationId();
+            string typeStr = (p.getType() == AC_STANDARD) ? "AC Standard" : ((p.getType() == DC_FAST) ? "DC Fast" : "Supercharge");
+            t.subTitle = TextFormat("%s (%.0f kW)", typeStr.c_str(), p.getPowerKW());
+            t.barColor = portStatusColor(p.getStatus());
 
-    float tableY = boxY + boxH + 35.0f;
-    float tableH = (float)GetScreenHeight() - tableY - 25.0f;
-
-    DrawTextUI("CÁC PHIÊN SẠC ĐANG DIỄN RA (LIVE SESSIONS)", startX, tableY - 28.0f, 20, (Color){ 30, 41, 59, 255 });
-    DrawRectangle((int)startX, (int)tableY, (int)contentW, (int)tableH, WHITE);
-    DrawRectangleLines((int)startX, (int)tableY, (int)contentW, (int)tableH, (Color){ 203, 213, 225, 255 });
-
-    DrawRectangle((int)startX, (int)tableY, (int)contentW, 40, (Color){ 241, 245, 249, 255 });
-    DrawTextUI("Mã Phiên", startX + 20, tableY + 10, 16, (Color){ 71, 85, 105, 255 });
-    DrawTextUI("Khách Hàng", startX + contentW * 0.22f, tableY + 10, 16, (Color){ 71, 85, 105, 255 });
-    DrawTextUI("Trạm Sạc", startX + contentW * 0.44f, tableY + 10, 16, (Color){ 71, 85, 105, 255 });
-    DrawTextUI("Cổng", startX + contentW * 0.68f, tableY + 10, 16, (Color){ 71, 85, 105, 255 });
-    DrawTextUI("Thời Gian Bắt Đầu", startX + contentW * 0.80f, tableY + 10, 16, (Color){ 71, 85, 105, 255 });
-
-    Rectangle viewArea = { startX, tableY + 40.0f, contentW, tableH - 40.0f };
-    int liveCount = 0;
-    for (auto& s : sem.getSessions()) {
-        if (s.getIsActive()) liveCount++;
-    }
-    float totalContentH = liveCount * 36.0f + 20.0f;
-    DrawVerticalScrollbar(viewArea, totalContentH, scrollAdminDashboard);
-
-    BeginScissorMode((int)viewArea.x, (int)viewArea.y, (int)viewArea.width - 10, (int)viewArea.height);
-    float py = viewArea.y + 12.0f - scrollAdminDashboard;
-    for (auto& s : sem.getSessions()) {
-        if (s.getIsActive()) {
-            Customer* c = um.getCustomerById(s.getCustomerId());
-            string custName = c ? c->getName() : s.getCustomerId();
-            ChargingStation* st = sm.getStationById(s.getStationId());
-            string stName = st ? st->getName() : s.getStationId();
-
-            DrawTextUI(s.getSessionId(), startX + 20, py, 16, (Color){ 15, 23, 42, 255 });
-            DrawTextUI(custName, startX + contentW * 0.22f, py, 16, (Color){ 15, 23, 42, 255 });
-            DrawTextUI(stName, startX + contentW * 0.44f, py, 16, (Color){ 15, 23, 42, 255 });
-            DrawTextUI(s.getPortId(), startX + contentW * 0.68f, py, 16, (Color){ 217, 119, 6, 255 });
-            DrawTextUI(formatTime(s.getStartTime()), startX + contentW * 0.80f, py, 16, (Color){ 100, 116, 139, 255 });
-
-            py += 36.0f;
+            if (p.getStatus() == AVAILABLE) {
+                t.badgeText = "Trống";
+                t.badgeFg = SUCCESS;
+                t.badgeBg = SUCCESS_SOFT;
+                t.bottomText = formatMoney(p.getPricePerKWh()) + "/kWh";
+                t.bottomColor = TEXT;
+            } else if (p.getStatus() == OCCUPIED) {
+                t.badgeText = "Đang sạc";
+                t.badgeFg = DANGER;
+                t.badgeBg = DANGER_SOFT;
+                ChargingSession* ses = sem.getSessionById(p.getCurrentSessionId());
+                Customer* cust = ses ? um.getCustomerById(ses->getCustomerId()) : nullptr;
+                t.bottomText = cust ? cust->getName() : "Đang phục vụ khách";
+                t.bottomColor = DANGER;
+            } else {
+                t.badgeText = "Bảo trì";
+                t.badgeFg = WARNING;
+                t.badgeBg = WARNING_SOFT;
+                t.bottomText = formatMoney(p.getPricePerKWh()) + "/kWh";
+                t.bottomColor = TEXT_SECONDARY;
+            }
+            tiles.push_back(t);
         }
     }
-    if (liveCount == 0) {
-        DrawTextUI("Hiện không có phiên sạc nào đang diễn ra trên hệ thống.", startX + contentW * 0.28f, viewArea.y + viewArea.height * 0.40f, 18, (Color){ 148, 163, 184, 255 });
+
+    for (auto& sw : sm.getSwapStations()) {
+        GridTile t;
+        t.code = sw.getStationId();
+        t.subTitle = sw.getName();
+        int av = sw.getAvailableBatteries();
+        t.barColor = (av > 0) ? SUCCESS : DANGER;
+        t.badgeText = TextFormat("Pin %d/%d", av, sw.getTotalSlots());
+        t.badgeFg = (av > 0) ? SUCCESS : DANGER;
+        t.badgeBg = (av > 0) ? SUCCESS_SOFT : DANGER_SOFT;
+        t.bottomText = formatMoney(sw.getSwapFee()) + "/lần đổi";
+        t.bottomColor = TEXT;
+        tiles.push_back(t);
     }
-    EndScissorMode();
+
+    int cols = 4;
+    int numRows = ((int)tiles.size() + cols - 1) / cols;
+    float tileH = S(128.0f);
+    float tileGap = S(18.0f);
+    float totalH = numRows * (tileH + tileGap) + S(12.0f);
+
+    UI::ScrollArea(viewArea, totalH, scrollAdminDashboard);
+    float usableW = contentW - ((totalH > gridH) ? S(14.0f) : 0.0f);
+    float tileW = (usableW - (cols - 1) * tileGap) / (float)cols;
+
+    UI::BeginClip(viewArea);
+    for (int i = 0; i < (int)tiles.size(); ++i) {
+        int r = i / cols;
+        int c = i % cols;
+        float tx = startX + c * (tileW + tileGap);
+        float ty = gridY + r * (tileH + tileGap) - scrollAdminDashboard;
+
+        Rectangle tr = { tx, ty, tileW, tileH };
+        Theme::AccentCard(tr, tiles[(size_t)i].barColor, 12.0f);
+
+        Theme::Text(tiles[(size_t)i].code, tx + S(20.0f), ty + S(18.0f), S(20.0f), TEXT, BOLD);
+
+        float bFs = S(13.5f);
+        float bw = UI::BadgeWidth(tiles[(size_t)i].badgeText, bFs);
+        UI::Badge(tx + tileW - bw - S(14.0f), ty + S(16.0f),
+                  tiles[(size_t)i].badgeText, tiles[(size_t)i].badgeFg, tiles[(size_t)i].badgeBg, bFs);
+
+        Theme::Text(Theme::TextFit(tiles[(size_t)i].subTitle, tileW - S(34.0f), S(15.0f), REGULAR),
+                    tx + S(20.0f), ty + S(56.0f), S(15.0f), TEXT_SECONDARY, REGULAR);
+
+        Theme::Text(Theme::TextFit(tiles[(size_t)i].bottomText, tileW - S(34.0f), S(16.0f), BOLD),
+                    tx + S(20.0f), ty + S(88.0f), S(16.0f), tiles[(size_t)i].bottomColor, BOLD);
+    }
+    UI::EndClip();
 }
 
 // =====================================================================
@@ -602,892 +765,828 @@ void AppUI::DrawAdminDashboard() {
 
 void AppUI::DrawAdminStations() {
     DrawAdminSidebar();
+    DrawAdminHeader("Trạm sạc & Tủ đổi pin", "");
 
-    float startX = 265.0f;
-    float contentW = (float)GetScreenWidth() - startX - 30.0f;
+    float startX = S(SIDEBAR_W) + S(26.0f);
+    float contentW = (float)GetScreenWidth() - startX - S(26.0f);
+    float barY = S(HEADER_H) + S(18.0f);
 
-    DrawTextUI("QUẢN LÝ TRẠM SẠC & TỦ ĐỔI PIN", startX, 25, 28, (Color){ 15, 23, 42, 255 });
+    Theme::Text(TextFormat("Hệ thống đang vận hành: %d Trạm sạc (%d Cổng)  •  %d Tủ đổi pin xe máy",
+                sm.getTotalStations(), sm.getTotalPorts(), sm.getTotalSwapStations()),
+                startX, barY + S(10.0f), S(16.5f), TEXT_SECONDARY, BOLD);
 
-    float addSwapBtnW = 220.0f;
-    float addBtnW = 220.0f;
-    if (GuiButton((Rectangle){ startX + contentW - addBtnW - addSwapBtnW - 12.0f, 20, addSwapBtnW, 40 }, "+ THÊM TỦ ĐỔI PIN")) {
-        showAddSwapForm = !showAddSwapForm;
-        showEditSwapForm = false;
-        showAddStationForm = false;
-        showEditStationForm = false;
-        showAddPortForm = false;
-        showEditPortPriceForm = false;
+    float btnW = S(195.0f);
+    float btnH = S(42.0f);
+    if (UI::Button(Rectangle{ startX + contentW - 2.0f * btnW - S(12.0f), barY, btnW, btnH },
+                   showAddSwapForm ? "Đóng form tủ pin" : "+ Thêm tủ đổi pin",
+                   showAddSwapForm ? UI::BTN_SECONDARY : UI::BTN_ACCENT, false, S(15.5f))) {
+        bool next = !showAddSwapForm;
+        ClearStationForms();
+        showAddSwapForm = next;
         memset(swapStationName, 0, sizeof(swapStationName));
         memset(swapStationAddress, 0, sizeof(swapStationAddress));
         strcpy(swapStationSlots, "10");
         strcpy(swapStationFee, "25000");
         stationStatusMsg = "";
     }
-    if (GuiButton((Rectangle){ startX + contentW - addBtnW, 20, addBtnW, 40 }, "+ THÊM TRẠM SẠC MỚI")) {
-        showAddStationForm = !showAddStationForm;
-        showEditStationForm = false;
-        showAddSwapForm = false;
-        showEditSwapForm = false;
-        showAddPortForm = false;
-        showEditPortPriceForm = false;
+    if (UI::Button(Rectangle{ startX + contentW - btnW, barY, btnW, btnH },
+                   showAddStationForm ? "Đóng form trạm" : "+ Thêm trạm sạc",
+                   showAddStationForm ? UI::BTN_SECONDARY : UI::BTN_PRIMARY, false, S(15.5f))) {
+        bool next = !showAddStationForm;
+        ClearStationForms();
+        showAddStationForm = next;
+        memset(newStationName, 0, sizeof(newStationName));
+        memset(newStationAddress, 0, sizeof(newStationAddress));
         stationStatusMsg = "";
     }
 
-    if (!stationStatusMsg.empty()) {
-        DrawTextUI(stationStatusMsg, startX, 62, 16, (stationStatusMsg.find("thành công") != string::npos || stationStatusMsg.find("Đã nạp") != string::npos) ? GREEN : RED);
+    float curY = barY + btnH + S(14.0f);
+
+    // --- FORM THEM / SUA TRAM SAC DIEN ---
+    if (showAddStationForm || showEditStationForm) {
+        float formH = S(138.0f);
+        Rectangle formRect = { startX, curY, contentW, formH };
+        Theme::AccentCard(formRect, PRIMARY, 12.0f);
+
+        string fTitle = showAddStationForm
+            ? "THÊM TRẠM SẠC ĐIỆN MỚI"
+            : ("CẬP NHẬT THÔNG TIN TRẠM SẠC: " + editStationId);
+        Theme::Text(fTitle, startX + S(22.0f), curY + S(14.0f), S(17.0f), PRIMARY, BOLD);
+
+        float col1W = (contentW - S(320.0f)) * 0.42f;
+        float col2W = (contentW - S(320.0f)) * 0.58f;
+        float f1X = startX + S(22.0f);
+        float f2X = f1X + col1W + S(16.0f);
+        float btnX = f2X + col2W + S(16.0f);
+
+        UI::FieldLabel(f1X, curY + S(42.0f), "Tên trạm sạc", true);
+        UI::FieldLabel(f2X, curY + S(42.0f), "Địa chỉ trạm sạc", true);
+
+        char* nameBuf = showAddStationForm ? newStationName : editStationName;
+        char* addrBuf = showAddStationForm ? newStationAddress : editStationAddress;
+
+        UI::TextBox(Rectangle{ f1X, curY + S(66.0f), col1W, S(42.0f) }, nameBuf, 128, "VD: Trạm Sạc Bách Khoa...", UI::TB_NONE, false, !errStationName.empty(), S(16.0f));
+        UI::TextBox(Rectangle{ f2X, curY + S(66.0f), col2W, S(42.0f) }, addrBuf, 128, "VD: 54 Nguyễn Lương Bằng, Đà Nẵng...", UI::TB_NONE, false, !errStationAddress.empty(), S(16.0f));
+
+        UI::FieldError(f1X, curY + S(112.0f), errStationName);
+        UI::FieldError(f2X, curY + S(112.0f), errStationAddress);
+
+        if (UI::Button(Rectangle{ btnX, curY + S(66.0f), S(145.0f), S(42.0f) }, showAddStationForm ? "Xác nhận thêm" : "Lưu cập nhật", UI::BTN_PRIMARY, false, S(15.5f))) {
+            errStationName = (strlen(nameBuf) == 0) ? "Vui lòng nhập tên trạm!" : "";
+            errStationAddress = (strlen(addrBuf) == 0) ? "Vui lòng nhập địa chỉ!" : "";
+            if (errStationName.empty() && errStationAddress.empty()) {
+                if (showAddStationForm) {
+                    string newId = sm.generateNextStationId();
+                    sm.addStation(ChargingStation(newId, nameBuf, addrBuf));
+                    autoSave();
+                    stationStatusMsg = "Thêm trạm sạc " + newId + " thành công!";
+                } else {
+                    sm.updateStation(editStationId, nameBuf, addrBuf);
+                    autoSave();
+                    stationStatusMsg = "Cập nhật thông tin trạm " + editStationId + " thành công!";
+                }
+                toast.Show(stationStatusMsg, UI::TOAST_SUCCESS);
+                ClearStationForms();
+            }
+        }
+        if (UI::Button(Rectangle{ btnX + S(155.0f), curY + S(66.0f), S(90.0f), S(42.0f) }, "Hủy", UI::BTN_SECONDARY, false, S(15.5f))) {
+            ClearStationForms();
+        }
+        curY += formH + S(14.0f);
     }
 
-    // FORM THÊM TRẠM SẠC MỚI
-    if (showAddStationForm) {
-        float formY = 85.0f;
-        float formH = 125.0f;
-        DrawRectangleRounded((Rectangle){ startX, formY, contentW, formH }, 0.05f, 4, (Color){ 241, 245, 249, 255 });
-        DrawRectangleRoundedLines((Rectangle){ startX, formY, contentW, formH }, 0.05f, 4, (Color){ 148, 163, 184, 255 });
-        DrawTextUI("NHẬP THÔNG TIN TRẠM SẠC MỚI:", startX + 20, formY + 12, 17, (Color){ 30, 41, 59, 255 });
-
-        Rectangle nameBox = { startX + 105, formY + 42, 260, 34 };
-        Rectangle addrBox = { startX + 460, formY + 42, contentW - 480, 34 };
-
-        if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
-            Vector2 m = GetMousePosition();
-            if (CheckCollisionPointRec(m, nameBox)) {
-                activeStationName = true;
-                activeStationAddress = false;
-            } else if (CheckCollisionPointRec(m, addrBox)) {
-                activeStationAddress = true;
-                activeStationName = false;
-            }
-        }
-
-        DrawTextUI("Tên trạm:", startX + 20, formY + 48, 16, DARKGRAY);
-        GuiTextBox(nameBox, newStationName, 128, activeStationName);
-
-        DrawTextUI("Địa chỉ:", startX + 390, formY + 48, 16, DARKGRAY);
-        GuiTextBox(addrBox, newStationAddress, 128, activeStationAddress);
-
-        if (GuiButton((Rectangle){ startX + contentW - 270, formY + 82, 145, 34 }, "Xác Nhận Thêm")) {
-            if (strlen(newStationName) == 0 || strlen(newStationAddress) == 0) {
-                stationStatusMsg = "Vui lòng nhập đầy đủ tên và địa chỉ trạm!";
-            } else {
-                string newId = sm.generateNextStationId();
-                ChargingStation st(newId, newStationName, newStationAddress);
-                sm.addStation(st);
-                autoSave();
-                stationStatusMsg = "Thêm trạm sạc " + newId + " thành công!";
-                memset(newStationName, 0, sizeof(newStationName));
-                memset(newStationAddress, 0, sizeof(newStationAddress));
-                showAddStationForm = false;
-            }
-        }
-        if (GuiButton((Rectangle){ startX + contentW - 115, formY + 82, 95, 34 }, "Hủy")) {
-            showAddStationForm = false;
-        }
-    }
-
-    // FORM SỬA THÔNG TIN TRẠM SẠC (StationManager::updateStation)
-    if (showEditStationForm) {
-        float formY = 85.0f;
-        float formH = 125.0f;
-        DrawRectangleRounded((Rectangle){ startX, formY, contentW, formH }, 0.05f, 4, (Color){ 224, 242, 254, 255 });
-        DrawRectangleRoundedLines((Rectangle){ startX, formY, contentW, formH }, 0.05f, 4, (Color){ 2, 132, 199, 255 });
-        DrawTextUI(TextFormat("CẬP NHẬT THÔNG TIN TRẠM SẠC: %s", editStationId.c_str()), startX + 20, formY + 12, 17, (Color){ 3, 105, 161, 255 });
-
-        Rectangle nameBox = { startX + 105, formY + 42, 260, 34 };
-        Rectangle addrBox = { startX + 460, formY + 42, contentW - 480, 34 };
-
-        if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
-            Vector2 m = GetMousePosition();
-            if (CheckCollisionPointRec(m, nameBox)) {
-                activeEditStationName = true;
-                activeEditStationAddress = false;
-            } else if (CheckCollisionPointRec(m, addrBox)) {
-                activeEditStationAddress = true;
-                activeEditStationName = false;
-            }
-        }
-
-        DrawTextUI("Tên trạm:", startX + 20, formY + 48, 16, DARKGRAY);
-        GuiTextBox(nameBox, editStationName, 128, activeEditStationName);
-
-        DrawTextUI("Địa chỉ:", startX + 390, formY + 48, 16, DARKGRAY);
-        GuiTextBox(addrBox, editStationAddress, 128, activeEditStationAddress);
-
-        if (GuiButton((Rectangle){ startX + contentW - 270, formY + 82, 145, 34 }, "Lưu Cập Nhật")) {
-            if (strlen(editStationName) == 0 || strlen(editStationAddress) == 0) {
-                stationStatusMsg = "Vui lòng nhập đầy đủ tên và địa chỉ trạm!";
-            } else {
-                sm.updateStation(editStationId, editStationName, editStationAddress);
-                autoSave();
-                stationStatusMsg = "Cập nhật thông tin trạm " + editStationId + " thành công!";
-                showEditStationForm = false;
-            }
-        }
-        if (GuiButton((Rectangle){ startX + contentW - 115, formY + 82, 95, 34 }, "Hủy")) {
-            showEditStationForm = false;
-        }
-    }
-
-    // FORM THÊM / SỬA TỦ ĐỔI PIN XE MÁY (SwapStation)
+    // --- FORM THEM / SUA TU DOI PIN XE MAY ---
     if (showAddSwapForm || showEditSwapForm) {
-        float formY = 85.0f;
-        float formH = 135.0f;
-        DrawRectangleRounded((Rectangle){ startX, formY, contentW, formH }, 0.05f, 4, (Color){ 243, 232, 255, 255 });
-        DrawRectangleRoundedLines((Rectangle){ startX, formY, contentW, formH }, 0.05f, 4, (Color){ 147, 51, 234, 255 });
-        DrawTextUI(showAddSwapForm ? "THÊM TỦ ĐỔI PIN XE MÁY ĐIỆN MỚI:" : TextFormat("CẬP NHẬT TỦ ĐỔI PIN: %s", editSwapStationId.c_str()),
-                   startX + 20, formY + 12, 17, (Color){ 107, 33, 168, 255 });
+        float formH = S(138.0f);
+        Rectangle formRect = { startX, curY, contentW, formH };
+        Theme::AccentCard(formRect, VIOLET_ACCENT, 12.0f);
 
-        Rectangle bName = { startX + 95, formY + 44, 220, 34 };
-        Rectangle bAddr = { startX + 395, formY + 44, 270, 34 };
-        Rectangle bSlots = { startX + 760, formY + 44, 70, 34 };
-        Rectangle bFee = { startX + 935, formY + 44, 105, 34 };
+        string fTitle = showAddSwapForm
+            ? "THÊM TỦ ĐỔI PIN XE MÁY ĐIỆN MỚI"
+            : ("CẬP NHẬT TỦ ĐỔI PIN: " + editSwapStationId);
+        Theme::Text(fTitle, startX + S(22.0f), curY + S(14.0f), S(17.0f), VIOLET_ACCENT, BOLD);
 
-        if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
-            Vector2 m = GetMousePosition();
-            if (CheckCollisionPointRec(m, bName)) activeSwapField = 1;
-            else if (CheckCollisionPointRec(m, bAddr)) activeSwapField = 2;
-            else if (CheckCollisionPointRec(m, bSlots)) activeSwapField = 3;
-            else if (CheckCollisionPointRec(m, bFee)) activeSwapField = 4;
-        }
+        float availW = contentW - S(320.0f);
+        float wName = availW * 0.30f;
+        float wAddr = availW * 0.38f;
+        float wSlot = availW * 0.14f;
+        float wFee  = availW * 0.18f;
 
-        DrawTextUI("Tên tủ:", startX + 20, formY + 50, 15, DARKGRAY);
-        GuiTextBox(bName, swapStationName, 128, activeSwapField == 1);
+        float x1 = startX + S(22.0f);
+        float x2 = x1 + wName + S(12.0f);
+        float x3 = x2 + wAddr + S(12.0f);
+        float x4 = x3 + wSlot + S(12.0f);
+        float xBtn = x4 + wFee + S(14.0f);
 
-        DrawTextUI("Địa chỉ:", startX + 330, formY + 50, 15, DARKGRAY);
-        GuiTextBox(bAddr, swapStationAddress, 128, activeSwapField == 2);
+        UI::FieldLabel(x1, curY + S(42.0f), "Tên tủ đổi pin", true);
+        UI::FieldLabel(x2, curY + S(42.0f), "Địa chỉ", true);
+        UI::FieldLabel(x3, curY + S(42.0f), "Số ngăn", true);
+        UI::FieldLabel(x4, curY + S(42.0f), "Phí đổi (VND)", true);
 
-        DrawTextUI("Số ngăn:", startX + 680, formY + 50, 15, DARKGRAY);
-        GuiTextBox(bSlots, swapStationSlots, 32, activeSwapField == 3);
+        UI::TextBox(Rectangle{ x1, curY + S(66.0f), wName, S(42.0f) }, swapStationName, 128, "Tên tủ...", UI::TB_NONE, false, !errSwapName.empty(), S(16.0f));
+        UI::TextBox(Rectangle{ x2, curY + S(66.0f), wAddr, S(42.0f) }, swapStationAddress, 128, "Địa chỉ tủ...", UI::TB_NONE, false, !errSwapAddress.empty(), S(16.0f));
+        UI::TextBox(Rectangle{ x3, curY + S(66.0f), wSlot, S(42.0f) }, swapStationSlots, 32, "10", UI::TB_NUMERIC, false, !errSwapSlots.empty(), S(16.0f));
+        UI::TextBox(Rectangle{ x4, curY + S(66.0f), wFee,  S(42.0f) }, swapStationFee, 32, "25000", UI::TB_NUMERIC, false, !errSwapFee.empty(), S(16.0f));
 
-        DrawTextUI("Phí đổi (đ):", startX + 845, formY + 50, 15, DARKGRAY);
-        GuiTextBox(bFee, swapStationFee, 32, activeSwapField == 4);
+        UI::FieldError(x1, curY + S(112.0f), errSwapName);
+        UI::FieldError(x2, curY + S(112.0f), errSwapAddress);
+        UI::FieldError(x3, curY + S(112.0f), errSwapSlots);
+        UI::FieldError(x4, curY + S(112.0f), errSwapFee);
 
-        if (GuiButton((Rectangle){ startX + contentW - 270, formY + 88, 145, 34 }, showAddSwapForm ? "Xác Nhận Thêm" : "Lưu Cập Nhật")) {
-            if (strlen(swapStationName) == 0 || strlen(swapStationAddress) == 0) {
-                stationStatusMsg = "Vui lòng nhập đầy đủ tên và địa chỉ tủ đổi pin!";
-            } else {
-                int slots = atoi(swapStationSlots);
-                if (slots <= 0) slots = 10;
-                float fee = (float)atof(swapStationFee);
-                if (fee <= 0.0f) fee = 25000.0f;
+        if (UI::Button(Rectangle{ xBtn, curY + S(66.0f), S(140.0f), S(42.0f) }, showAddSwapForm ? "Xác nhận thêm" : "Lưu cập nhật", UI::BTN_PRIMARY, false, S(15.5f))) {
+            int slots = atoi(swapStationSlots);
+            float fee = (float)atof(swapStationFee);
+            errSwapName = (strlen(swapStationName) == 0) ? "Nhập tên tủ!" : "";
+            errSwapAddress = (strlen(swapStationAddress) == 0) ? "Nhập địa chỉ!" : "";
+            errSwapSlots = (slots <= 0) ? "Số ngăn > 0!" : "";
+            errSwapFee = (fee <= 0.0f) ? "Phí > 0!" : "";
 
+            if (errSwapName.empty() && errSwapAddress.empty() && errSwapSlots.empty() && errSwapFee.empty()) {
                 if (showAddSwapForm) {
                     string newSwId = sm.generateNextSwapStationId();
                     sm.addSwapStation(SwapStation(newSwId, swapStationName, swapStationAddress, slots, slots, fee, 0.0f));
                     autoSave();
                     stationStatusMsg = "Thêm tủ đổi pin " + newSwId + " thành công!";
-                    showAddSwapForm = false;
                 } else {
                     sm.updateSwapStation(editSwapStationId, swapStationName, swapStationAddress, slots, fee);
                     autoSave();
                     stationStatusMsg = "Cập nhật tủ đổi pin " + editSwapStationId + " thành công!";
-                    showEditSwapForm = false;
                 }
+                toast.Show(stationStatusMsg, UI::TOAST_SUCCESS);
+                ClearStationForms();
             }
         }
-        if (GuiButton((Rectangle){ startX + contentW - 115, formY + 88, 95, 34 }, "Hủy")) {
-            showAddSwapForm = false;
-            showEditSwapForm = false;
+        if (UI::Button(Rectangle{ xBtn + S(148.0f), curY + S(66.0f), S(86.0f), S(42.0f) }, "Hủy", UI::BTN_SECONDARY, false, S(15.5f))) {
+            ClearStationForms();
         }
+        curY += formH + S(14.0f);
     }
 
-    // FORM THÊM CỔNG SẠC MỚI VÀO TRẠM CỤ THỂ
+    // --- FORM THEM CONG SAC VAO TRAM ---
     if (showAddPortForm) {
-        float formY = 85.0f;
-        float formH = 135.0f;
-        DrawRectangleRounded((Rectangle){ startX, formY, contentW, formH }, 0.05f, 4, (Color){ 254, 243, 199, 255 });
-        DrawRectangleRoundedLines((Rectangle){ startX, formY, contentW, formH }, 0.05f, 4, (Color){ 217, 119, 6, 255 });
-        DrawTextUI(TextFormat("THÊM CỔNG SẠC CHO TRẠM: %s", targetStationIdForPort.c_str()), startX + 20, formY + 12, 17, (Color){ 180, 83, 9, 255 });
+        float formH = S(138.0f);
+        Rectangle formRect = { startX, curY, contentW, formH };
+        Theme::AccentCard(formRect, ACCENT, 12.0f);
 
-        DrawTextUI("Loại cổng:", startX + 20, formY + 48, 16, DARKGRAY);
-        if (GuiButton((Rectangle){ startX + 110, formY + 44, 125, 32 }, selectedPortType == 0 ? "[AC Standard]" : "AC Standard")) selectedPortType = 0;
-        if (GuiButton((Rectangle){ startX + 245, formY + 44, 110, 32 }, selectedPortType == 1 ? "[DC Fast]" : "DC Fast")) selectedPortType = 1;
-        if (GuiButton((Rectangle){ startX + 365, formY + 44, 145, 32 }, selectedPortType == 2 ? "[Supercharge]" : "Supercharge")) selectedPortType = 2;
+        Theme::Text("THÊM CỔNG SẠC MỚI VÀO TRẠM: " + targetStationIdForPort, startX + S(22.0f), curY + S(14.0f), S(17.0f), ACCENT_TEXT, BOLD);
 
-        Rectangle pwrBox = { startX + 660, formY + 44, 80, 32 };
-        Rectangle prcBox = { startX + 840, formY + 44, 90, 32 };
-
-        if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
-            Vector2 m = GetMousePosition();
-            if (CheckCollisionPointRec(m, pwrBox)) {
-                activePortPower = true;
-                activePortPrice = false;
-            } else if (CheckCollisionPointRec(m, prcBox)) {
-                activePortPrice = true;
-                activePortPower = false;
-            }
+        UI::FieldLabel(startX + S(22.0f), curY + S(42.0f), "Loại cổng sạc", true);
+        if (UI::Button(Rectangle{ startX + S(22.0f), curY + S(66.0f), S(128.0f), S(42.0f) }, "AC Standard",
+                       selectedPortType == 0 ? UI::BTN_PRIMARY : UI::BTN_SECONDARY, false, S(15.0f))) {
+            selectedPortType = 0;
+            strcpy(newPortPower, "22");
+            strcpy(newPortPrice, "3500");
+        }
+        if (UI::Button(Rectangle{ startX + S(156.0f), curY + S(66.0f), S(112.0f), S(42.0f) }, "DC Fast",
+                       selectedPortType == 1 ? UI::BTN_PRIMARY : UI::BTN_SECONDARY, false, S(15.0f))) {
+            selectedPortType = 1;
+            strcpy(newPortPower, "60");
+            strcpy(newPortPrice, "4500");
+        }
+        if (UI::Button(Rectangle{ startX + S(274.0f), curY + S(66.0f), S(145.0f), S(42.0f) }, "Supercharge",
+                       selectedPortType == 2 ? UI::BTN_PRIMARY : UI::BTN_SECONDARY, false, S(15.0f))) {
+            selectedPortType = 2;
+            strcpy(newPortPower, "150");
+            strcpy(newPortPrice, "5500");
         }
 
-        DrawTextUI("Công suất (kW):", startX + 530, formY + 48, 16, DARKGRAY);
-        GuiTextBox(pwrBox, newPortPower, 32, activePortPower);
+        float pwrX = startX + S(438.0f);
+        float prcX = startX + S(590.0f);
+        UI::FieldLabel(pwrX, curY + S(42.0f), "Công suất (kW)", true);
+        UI::FieldLabel(prcX, curY + S(42.0f), "Đơn giá (đ/kWh)", true);
 
-        DrawTextUI("Giá/kWh:", startX + 760, formY + 48, 16, DARKGRAY);
-        GuiTextBox(prcBox, newPortPrice, 32, activePortPrice);
+        UI::TextBox(Rectangle{ pwrX, curY + S(66.0f), S(138.0f), S(42.0f) }, newPortPower, 32, "22", UI::TB_NUMERIC, false, !errPortPower.empty(), S(16.0f));
+        UI::TextBox(Rectangle{ prcX, curY + S(66.0f), S(150.0f), S(42.0f) }, newPortPrice, 32, "3500", UI::TB_NUMERIC, false, !errPortPrice.empty(), S(16.0f));
 
-        if (GuiButton((Rectangle){ startX + contentW - 270, formY + 90, 145, 34 }, "Xác Nhận Thêm")) {
+        UI::FieldError(pwrX, curY + S(112.0f), errPortPower);
+        UI::FieldError(prcX, curY + S(112.0f), errPortPrice);
+
+        if (UI::Button(Rectangle{ startX + contentW - S(255.0f), curY + S(66.0f), S(145.0f), S(42.0f) }, "Xác nhận thêm", UI::BTN_PRIMARY, false, S(15.5f))) {
             float pwr = (float)atof(newPortPower);
             float prc = (float)atof(newPortPrice);
-            if (pwr <= 0) pwr = 22.0f;
-            if (prc <= 0) prc = 3500.0f;
-
-            string portId = sm.generateNextPortId(targetStationIdForPort);
-            ChargingPort cp(portId, (PortType)selectedPortType, pwr, prc, AVAILABLE, "");
-            sm.addPortToStation(targetStationIdForPort, cp);
-            autoSave();
-            stationStatusMsg = "Thêm cổng " + portId + " vào trạm " + targetStationIdForPort + " thành công!";
-            showAddPortForm = false;
+            errPortPower = (pwr <= 0.0f) ? "Công suất > 0!" : "";
+            errPortPrice = (prc <= 0.0f) ? "Đơn giá > 0!" : "";
+            if (errPortPower.empty() && errPortPrice.empty()) {
+                string portId = sm.generateNextPortId(targetStationIdForPort);
+                ChargingPort cp(portId, (PortType)selectedPortType, pwr, prc, AVAILABLE, "");
+                sm.addPortToStation(targetStationIdForPort, cp);
+                autoSave();
+                stationStatusMsg = "Thêm cổng " + portId + " vào trạm " + targetStationIdForPort + " thành công!";
+                toast.Show(stationStatusMsg, UI::TOAST_SUCCESS);
+                ClearStationForms();
+            }
         }
-        if (GuiButton((Rectangle){ startX + contentW - 115, formY + 90, 95, 34 }, "Hủy")) {
-            showAddPortForm = false;
+        if (UI::Button(Rectangle{ startX + contentW - S(100.0f), curY + S(66.0f), S(84.0f), S(42.0f) }, "Hủy", UI::BTN_SECONDARY, false, S(15.5f))) {
+            ClearStationForms();
         }
+        curY += formH + S(14.0f);
     }
 
-    // FORM SỬA ĐƠN GIÁ CỔNG SẠC (StationManager::updatePortPrice)
+    // --- FORM SUA DON GIA CONG SAC ---
     if (showEditPortPriceForm) {
-        float formY = 85.0f;
-        float formH = 110.0f;
-        DrawRectangleRounded((Rectangle){ startX, formY, contentW, formH }, 0.05f, 4, (Color){ 220, 252, 231, 255 });
-        DrawRectangleRoundedLines((Rectangle){ startX, formY, contentW, formH }, 0.05f, 4, (Color){ 22, 163, 74, 255 });
-        DrawTextUI(TextFormat("CẬP NHẬT ĐƠN GIÁ ĐIỆN CHO CỔNG %s (TRẠM %s):", editPortId.c_str(), editPortStationId.c_str()), startX + 20, formY + 14, 17, (Color){ 21, 128, 61, 255 });
+        float formH = S(132.0f);
+        Rectangle formRect = { startX, curY, contentW, formH };
+        Theme::AccentCard(formRect, SUCCESS, 12.0f);
 
-        Rectangle prcBox = { startX + 215, formY + 50, 160, 34 };
-        if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
-            Vector2 m = GetMousePosition();
-            activeEditPortPrice = CheckCollisionPointRec(m, prcBox);
-        }
+        Theme::Text("CẬP NHẬT ĐƠN GIÁ ĐIỆN CHO CỔNG " + editPortId + " (TRẠM " + editPortStationId + ")",
+                    startX + S(22.0f), curY + S(14.0f), S(17.0f), SUCCESS, BOLD);
 
-        DrawTextUI("Đơn giá mới (VNĐ/kWh):", startX + 20, formY + 56, 16, DARKGRAY);
-        GuiTextBox(prcBox, editPortPriceBuf, 32, activeEditPortPrice);
+        UI::FieldLabel(startX + S(22.0f), curY + S(42.0f), "Đơn giá điện mới (VND/kWh)", true);
+        UI::TextBox(Rectangle{ startX + S(22.0f), curY + S(66.0f), S(240.0f), S(42.0f) }, editPortPriceBuf, 32, "Nhập đơn giá > 0...", UI::TB_NUMERIC, false, !errPortPrice.empty(), S(16.0f));
+        UI::FieldError(startX + S(22.0f), curY + S(110.0f), errPortPrice);
 
-        if (GuiButton((Rectangle){ startX + 395, formY + 50, 150, 34 }, "Lưu Đơn Giá")) {
+        if (UI::Button(Rectangle{ startX + S(276.0f), curY + S(66.0f), S(150.0f), S(42.0f) }, "Lưu đơn giá", UI::BTN_SUCCESS, false, S(15.5f))) {
             float newPrc = (float)atof(editPortPriceBuf);
             if (newPrc <= 0.0f) {
-                stationStatusMsg = "Đơn giá điện phải lớn hơn 0 VNĐ/kWh!";
+                errPortPrice = "Đơn giá điện phải lớn hơn 0!";
             } else {
                 sm.updatePortPrice(editPortStationId, editPortId, newPrc);
                 autoSave();
-                stationStatusMsg = "Cập nhật đơn giá cổng " + editPortId + " (Trạm " + editPortStationId + ") thành công!";
-                showEditPortPriceForm = false;
+                stationStatusMsg = "Cập nhật đơn giá cổng " + editPortId + " thành công!";
+                toast.Show(stationStatusMsg, UI::TOAST_SUCCESS);
+                ClearStationForms();
             }
         }
-        if (GuiButton((Rectangle){ startX + 555, formY + 50, 95, 34 }, "Hủy")) {
-            showEditPortPriceForm = false;
+        if (UI::Button(Rectangle{ startX + S(436.0f), curY + S(66.0f), S(90.0f), S(42.0f) }, "Hủy", UI::BTN_SECONDARY, false, S(15.5f))) {
+            ClearStationForms();
         }
+        curY += formH + S(14.0f);
     }
 
-    // VÙNG CUỘN DANH SÁCH TRẠM SẠC & TỦ ĐỔI PIN
-    bool anyFormOpen = (showAddStationForm || showEditStationForm || showAddSwapForm || showEditSwapForm || showAddPortForm || showEditPortPriceForm);
-    float listStartY = anyFormOpen ? 235.0f : 90.0f;
-    float listH = (float)GetScreenHeight() - listStartY - 20.0f;
-    Rectangle viewArea = { startX, listStartY, contentW, listH };
+    // --- VUNG CUON DANH SACH TRAM SAC & TU DOI PIN ---
+    float listH = (float)GetScreenHeight() - curY - S(18.0f);
+    Rectangle viewArea = { startX, curY, contentW, listH };
 
-    float totalContentH = 40.0f;
+    float totalContentH = S(36.0f);
     for (auto& st : sm.getStations()) {
-        totalContentH += 50.0f;
-        if (st.getPorts().empty()) totalContentH += 35.0f;
-        else totalContentH += (float)st.getPorts().size() * 44.0f;
-        totalContentH += 10.0f;
+        totalContentH += S(58.0f);
+        if (st.getPorts().empty()) totalContentH += S(44.0f);
+        else totalContentH += (float)st.getPorts().size() * S(48.0f);
+        totalContentH += S(14.0f);
     }
-    totalContentH += 45.0f + (float)sm.getSwapStations().size() * 52.0f + 20.0f;
+    totalContentH += S(50.0f) + (float)sm.getSwapStations().size() * S(58.0f) + S(20.0f);
 
-    DrawVerticalScrollbar(viewArea, totalContentH, scrollAdminStations);
-    float listW = contentW - 14.0f;
+    UI::ScrollArea(viewArea, totalContentH, scrollAdminStations);
+    float listW = contentW - S(14.0f);
 
-    BeginScissorMode((int)viewArea.x, (int)viewArea.y, (int)viewArea.width, (int)viewArea.height);
-    float y = listStartY - scrollAdminStations;
+    UI::BeginClip(Rectangle{ viewArea.x, viewArea.y, viewArea.width - S(10.0f), viewArea.height });
+    float y = curY - scrollAdminStations;
 
-    DrawTextUI("I. DANH SÁCH TRẠM SẠC ĐIỆN (HỖ TRỢ Ô TÔ ĐIỆN & XE MÁY ĐIỆN)", startX, y, 18, (Color){ 30, 58, 138, 255 });
-    y += 30.0f;
+    Theme::Text("I. Danh sách trạm sạc điện (Ô tô điện & Xe máy điện)", startX, y + S(4.0f), S(18.0f), PRIMARY, BOLD);
+    y += S(32.0f);
 
     for (auto& st : sm.getStations()) {
-        DrawRectangleRounded((Rectangle){ startX, y, listW, 44 }, 0.05f, 4, (Color){ 226, 232, 240, 255 });
-        DrawRectangleRoundedLines((Rectangle){ startX, y, listW, 44 }, 0.05f, 4, (Color){ 203, 213, 225, 255 });
+        Rectangle stHeader = { startX, y, listW, S(52.0f) };
+        Theme::AccentCard(stHeader, PRIMARY, 10.0f);
 
-        float stationKWh = sem.getStationTotalKWh(st.getStationId());
-        DrawTextUI(TextFormat("[%s] %s", st.getStationId().c_str(), st.getName().c_str()), startX + 15, y + 11, 18, (Color){ 15, 23, 42, 255 });
-        DrawTextUI(TextFormat("Địa chỉ: %s", st.getAddress().c_str()), startX + 235, y + 12, 15, (Color){ 71, 85, 105, 255 });
-        DrawTextUI(TextFormat("Đồng hồ điện: %.2f kWh", stationKWh), startX + listW - 555, y + 12, 15, (Color){ 126, 34, 206, 255 });
+        float stationKWh = fmaxf(st.getTotalKWh(), sem.getStationTotalKWh(st.getStationId()));
+        Theme::Text(TextFormat("[%s] %s", st.getStationId().c_str(), st.getName().c_str()),
+                    startX + S(18.0f), y + S(7.0f), S(17.5f), TEXT, BOLD);
+        Theme::Text(TextFormat("Địa chỉ: %s   •   Đồng hồ điện: %.2f kWh", st.getAddress().c_str(), stationKWh),
+                    startX + S(18.0f), y + S(29.0f), S(14.5f), TEXT_SECONDARY, REGULAR);
 
-        if (GuiButton((Rectangle){ startX + listW - 350, y + 6, 100, 32 }, "Sửa Trạm")) {
+        float bx = startX + listW - S(338.0f);
+        if (UI::Button(Rectangle{ bx, y + S(9.0f), S(96.0f), S(34.0f) }, "Sửa trạm", UI::BTN_SECONDARY, false, S(14.5f))) {
+            ClearStationForms();
             editStationId = st.getStationId();
             strncpy(editStationName, st.getName().c_str(), sizeof(editStationName) - 1);
             strncpy(editStationAddress, st.getAddress().c_str(), sizeof(editStationAddress) - 1);
             showEditStationForm = true;
-            showAddStationForm = false;
-            showAddSwapForm = false;
-            showEditSwapForm = false;
-            showAddPortForm = false;
-            showEditPortPriceForm = false;
-            stationStatusMsg = "";
         }
-
-        if (GuiButton((Rectangle){ startX + listW - 240, y + 6, 125, 32 }, "+ Thêm Cổng")) {
+        if (UI::Button(Rectangle{ bx + S(104.0f), y + S(9.0f), S(122.0f), S(34.0f) }, "+ Thêm cổng", UI::BTN_PRIMARY, false, S(14.5f))) {
+            ClearStationForms();
             targetStationIdForPort = st.getStationId();
             showAddPortForm = true;
-            showAddStationForm = false;
-            showEditStationForm = false;
-            showAddSwapForm = false;
-            showEditSwapForm = false;
-            showEditPortPriceForm = false;
-            stationStatusMsg = "";
         }
-
-        if (GuiButton((Rectangle){ startX + listW - 105, y + 6, 95, 32 }, "Xóa Trạm")) {
-            if (sm.deleteStation(st.getStationId())) {
-                autoSave();
-                stationStatusMsg = "Xóa trạm " + st.getStationId() + " thành công!";
-                break;
-            } else {
-                stationStatusMsg = "Không thể xóa trạm vì đang có cổng đang được sạc!";
-            }
+        if (UI::Button(Rectangle{ bx + S(234.0f), y + S(9.0f), S(92.0f), S(34.0f) }, "Xóa trạm", UI::BTN_DANGER, false, S(14.5f))) {
+            AskConfirm(CONFIRM_DELETE_STATION, "Xác nhận xóa trạm sạc",
+                       "Bạn có chắc chắn muốn xóa trạm sạc [" + st.getStationId() + "] " + st.getName() + " không?",
+                       "Xóa trạm", st.getStationId());
         }
-        y += 50.0f;
+        y += S(58.0f);
 
         if (st.getPorts().empty()) {
-            DrawTextUI("  (Trạm chưa có cổng sạc nào. Nhấn '+ Thêm Cổng' để bổ sung)", startX + 30, y + 5, 15, (Color){ 148, 163, 184, 255 });
-            y += 35.0f;
+            Rectangle emptyPort = { startX + S(22.0f), y, listW - S(22.0f), S(38.0f) };
+            Theme::RoundRect(emptyPort, S(8.0f), SURFACE_ALT);
+            Theme::Text("Trạm chưa có cổng sạc nào. Nhấn '+ Thêm cổng' để bổ sung.", startX + S(36.0f), y + S(10.0f), S(15.0f), TEXT_MUTED, REGULAR);
+            y += S(44.0f);
         } else {
             for (auto& p : st.getPorts()) {
-                DrawRectangleRounded((Rectangle){ startX + 20, y, listW - 20, 38 }, 0.05f, 4, WHITE);
-                DrawRectangleRoundedLines((Rectangle){ startX + 20, y, listW - 20, 38 }, 0.05f, 4, (Color){ 241, 245, 249, 255 });
+                Rectangle portRow = { startX + S(22.0f), y, listW - S(22.0f), S(42.0f) };
+                Theme::AccentCard(portRow, portStatusColor(p.getStatus()), 8.0f);
 
-                string typeStr = (p.getType() == AC_STANDARD) ? "AC Standard" : ((p.getType() == DC_FAST) ? "DC Fast" : "DC Supercharge");
-                string statusStr = (p.getStatus() == AVAILABLE) ? "TRỐNG (Available)" : ((p.getStatus() == OCCUPIED) ? "ĐANG SẠC" : "BẢO TRÌ (Maintenance)");
-                Color stColor = (p.getStatus() == AVAILABLE) ? (Color){ 22, 163, 74, 255 } : ((p.getStatus() == OCCUPIED) ? (Color){ 217, 119, 6, 255 } : (Color){ 220, 38, 38, 255 });
+                string typeStr = (p.getType() == AC_STANDARD) ? "AC Standard" : ((p.getType() == DC_FAST) ? "DC Fast" : "Supercharge");
+                Theme::Text(TextFormat("Cổng %s  •  %s", p.getPortId().c_str(), typeStr.c_str()),
+                            portRow.x + S(18.0f), y + S(12.0f), S(16.0f), TEXT, BOLD);
+                Theme::Text(TextFormat("%.1f kW   •   %s/kWh", p.getPowerKW(), formatMoney(p.getPricePerKWh()).c_str()),
+                            portRow.x + S(210.0f), y + S(12.0f), S(15.5f), TEXT_SECONDARY, REGULAR);
 
-                DrawTextUI(TextFormat("Cổng %s: %s | %.0f kW | %.0f đ/kWh", p.getPortId().c_str(), typeStr.c_str(), p.getPowerKW(), p.getPricePerKWh()), startX + 40, y + 9, 16, (Color){ 30, 41, 59, 255 });
-                DrawTextUI(statusStr, startX + listW * 0.45f, y + 9, 16, stColor);
+                float pbx = portRow.x + portRow.width - S(298.0f);
+                string stText = (p.getStatus() == AVAILABLE) ? "Trống" : ((p.getStatus() == OCCUPIED) ? "Đang sạc" : "Bảo trì");
+                float stBadgeW = UI::BadgeWidth(stText, S(13.5f));
+                drawPortStatusBadge(pbx - stBadgeW - S(14.0f), y + S(9.0f), p.getStatus());
 
                 if (p.getStatus() != OCCUPIED) {
-                    if (GuiButton((Rectangle){ startX + listW - 315, y + 4, 85, 30 }, "Sửa Giá")) {
+                    if (UI::Button(Rectangle{ pbx, y + S(5.0f), S(82.0f), S(32.0f) }, "Sửa giá", UI::BTN_SECONDARY, false, S(14.0f))) {
+                        ClearStationForms();
                         editPortStationId = st.getStationId();
                         editPortId = p.getPortId();
                         snprintf(editPortPriceBuf, sizeof(editPortPriceBuf), "%.0f", p.getPricePerKWh());
                         showEditPortPriceForm = true;
-                        showAddStationForm = false;
-                        showEditStationForm = false;
-                        showAddSwapForm = false;
-                        showEditSwapForm = false;
-                        showAddPortForm = false;
-                        stationStatusMsg = "";
                     }
-                    const char* btnLabel = (p.getStatus() == AVAILABLE) ? "Đặt Bảo Trì" : "Mở Hoạt Động";
-                    if (GuiButton((Rectangle){ startX + listW - 220, y + 4, 125, 30 }, btnLabel)) {
-                        PortStatus newSt = (p.getStatus() == AVAILABLE) ? MAINTENANCE : AVAILABLE;
+                    bool isAvail = (p.getStatus() == AVAILABLE);
+                    if (UI::Button(Rectangle{ pbx + S(90.0f), y + S(5.0f), S(120.0f), S(32.0f) },
+                                   isAvail ? "Đặt bảo trì" : "Mở hoạt động",
+                                   isAvail ? UI::BTN_WARNING : UI::BTN_SUCCESS, false, S(14.0f))) {
+                        PortStatus newSt = isAvail ? MAINTENANCE : AVAILABLE;
                         sm.updatePortStatus(st.getStationId(), p.getPortId(), newSt);
                         autoSave();
+                        toast.Show(string("Đã chuyển cổng ") + p.getPortId() + (isAvail ? " sang Bảo trì." : " sang Trống."), UI::TOAST_INFO);
                     }
-                    if (GuiButton((Rectangle){ startX + listW - 85, y + 4, 75, 30 }, "Xóa")) {
-                        sm.deletePort(st.getStationId(), p.getPortId());
-                        autoSave();
-                        break;
+                    if (UI::Button(Rectangle{ pbx + S(218.0f), y + S(5.0f), S(68.0f), S(32.0f) }, "Xóa", UI::BTN_DANGER, false, S(14.0f))) {
+                        AskConfirm(CONFIRM_DELETE_PORT, "Xác nhận xóa cổng sạc",
+                                   "Bạn có chắc chắn muốn xóa cổng sạc " + p.getPortId() + " khỏi trạm " + st.getStationId() + " không?",
+                                   "Xóa cổng", st.getStationId(), p.getPortId());
                     }
                 } else {
-                    DrawTextUI("[Đang phục vụ xe sạc]", startX + listW - 200, y + 9, 15, (Color){ 217, 119, 6, 255 });
+                    Theme::TextRightAligned("Đang phục vụ phiên sạc", portRow.x + portRow.width - S(16.0f), y + S(12.0f), S(15.0f), DANGER, BOLD);
                 }
-                y += 44.0f;
+                y += S(48.0f);
             }
         }
-        y += 10.0f;
+        y += S(12.0f);
     }
 
-    y += 10.0f;
-    DrawTextUI("II. DANH SÁCH TRẠM / TỦ ĐỔI PIN NHANH (DÀNH RIÊNG CHO XE MÁY ĐIỆN)", startX, y, 18, (Color){ 107, 33, 168, 255 });
-    y += 30.0f;
+    y += S(8.0f);
+    Theme::Text("II. Danh sách tủ đổi pin nhanh (Dành riêng cho xe máy điện)", startX, y + S(4.0f), S(18.0f), VIOLET_ACCENT, BOLD);
+    y += S(32.0f);
 
     for (auto& sw : sm.getSwapStations()) {
-        DrawRectangleRounded((Rectangle){ startX, y, listW, 44 }, 0.05f, 4, (Color){ 243, 232, 255, 255 });
-        DrawRectangleRoundedLines((Rectangle){ startX, y, listW, 44 }, 0.05f, 4, (Color){ 216, 180, 254, 255 });
+        int availBat = sw.getAvailableBatteries();
+        Rectangle swCard = { startX, y, listW, S(52.0f) };
+        Theme::AccentCard(swCard, availBat > 0 ? SUCCESS : DANGER, 10.0f);
+
+        float sbx = startX + listW - S(315.0f);
+        string batBadge = TextFormat("Pin đầy: %d/%d", availBat, sw.getTotalSlots());
+        float batBadgeW = UI::BadgeWidth(batBadge, S(13.5f));
+        float badgePosX = sbx - batBadgeW - S(14.0f);
 
         float swKWh = fmaxf(sw.getTotalKWh(), sem.getStationTotalKWh(sw.getStationId()));
-        DrawTextUI(TextFormat("[%s] %s – %s", sw.getStationId().c_str(), sw.getName().c_str(), sw.getAddress().c_str()), startX + 15, y + 11, 16, (Color){ 15, 23, 42, 255 });
-        DrawTextUI(TextFormat("Pin đầy: %d/%d | Phí: %s | Đồng hồ: %.2f kWh",
-                   sw.getAvailableBatteries(), sw.getTotalSlots(), formatMoney(sw.getSwapFee()).c_str(), swKWh),
-                   startX + listW * 0.42f, y + 12, 15, (Color){ 107, 33, 168, 255 });
+        Theme::Text(TextFormat("[%s] %s", sw.getStationId().c_str(), sw.getName().c_str()),
+                    startX + S(18.0f), y + S(7.0f), S(17.5f), TEXT, BOLD);
+        string swSub = TextFormat("Địa chỉ: %s  •  Phí đổi: %s/lần  •  Đồng hồ: %.2f kWh",
+                                  sw.getAddress().c_str(), formatMoney(sw.getSwapFee()).c_str(), swKWh);
+        Theme::Text(Theme::TextFit(swSub, badgePosX - (startX + S(28.0f)), S(14.5f), REGULAR),
+                    startX + S(18.0f), y + S(29.0f), S(14.5f), TEXT_SECONDARY, REGULAR);
 
-        if (GuiButton((Rectangle){ startX + listW - 315, y + 6, 110, 32 }, "Nạp Đầy Pin")) {
+        UI::Badge(badgePosX, y + S(13.0f), batBadge,
+                  availBat > 0 ? SUCCESS : DANGER, availBat > 0 ? SUCCESS_SOFT : DANGER_SOFT, S(13.5f));
+        if (UI::Button(Rectangle{ sbx, y + S(9.0f), S(112.0f), S(34.0f) }, "Nạp đầy pin", UI::BTN_SUCCESS, false, S(14.5f))) {
             sm.restockSwapStation(sw.getStationId());
             autoSave();
-            stationStatusMsg = "Đã nạp đầy toàn bộ pin cho tủ " + sw.getStationId() + " thành công!";
+            stationStatusMsg = "Đã nạp đầy toàn bộ pin cho tủ " + sw.getStationId() + "!";
+            toast.Show(stationStatusMsg, UI::TOAST_SUCCESS);
         }
-        if (GuiButton((Rectangle){ startX + listW - 195, y + 6, 90, 32 }, "Sửa Tủ")) {
+        if (UI::Button(Rectangle{ sbx + S(120.0f), y + S(9.0f), S(90.0f), S(34.0f) }, "Sửa tủ", UI::BTN_SECONDARY, false, S(14.5f))) {
+            ClearStationForms();
             editSwapStationId = sw.getStationId();
             strncpy(swapStationName, sw.getName().c_str(), sizeof(swapStationName) - 1);
             strncpy(swapStationAddress, sw.getAddress().c_str(), sizeof(swapStationAddress) - 1);
             snprintf(swapStationSlots, sizeof(swapStationSlots), "%d", sw.getTotalSlots());
             snprintf(swapStationFee, sizeof(swapStationFee), "%.0f", sw.getSwapFee());
             showEditSwapForm = true;
-            showAddSwapForm = false;
-            showAddStationForm = false;
-            showEditStationForm = false;
-            showAddPortForm = false;
-            showEditPortPriceForm = false;
-            stationStatusMsg = "";
         }
-        if (GuiButton((Rectangle){ startX + listW - 95, y + 6, 85, 32 }, "Xóa Tủ")) {
-            string delSwId = sw.getStationId();
-            if (sm.deleteSwapStation(delSwId)) {
-                autoSave();
-                stationStatusMsg = "Xóa tủ đổi pin " + delSwId + " thành công!";
-                break;
-            }
+        if (UI::Button(Rectangle{ sbx + S(218.0f), y + S(9.0f), S(85.0f), S(34.0f) }, "Xóa tủ", UI::BTN_DANGER, false, S(14.5f))) {
+            AskConfirm(CONFIRM_DELETE_SWAP, "Xác nhận xóa tủ đổi pin",
+                       "Bạn có chắc chắn muốn xóa tủ đổi pin [" + sw.getStationId() + "] " + sw.getName() + " không?",
+                       "Xóa tủ", sw.getStationId());
         }
-        y += 52.0f;
+        y += S(58.0f);
     }
 
-    EndScissorMode();
+    UI::EndClip();
 }
 
 // =====================================================================
-// 4. ADMIN: QUAN LY KHACH HANG & PHAN LOAI XE (O TO / XE MAY)
+// 4. ADMIN: QUAN LY KHACH HANG & PHAN LOAI XE
 // =====================================================================
 
 void AppUI::DrawAdminCustomers() {
     DrawAdminSidebar();
+    DrawAdminHeader("Khách hàng", "");
 
-    float startX = 265.0f;
-    float contentW = (float)GetScreenWidth() - startX - 30.0f;
+    float startX = S(SIDEBAR_W) + S(26.0f);
+    float contentW = (float)GetScreenWidth() - startX - S(26.0f);
+    float barY = S(HEADER_H) + S(18.0f);
 
-    DrawTextUI("QUẢN LÝ KHÁCH HÀNG & TÀI KHOẢN", startX, 25, 28, (Color){ 15, 23, 42, 255 });
+    float addBtnW = S(186.0f);
+    float sortBtnW = S(132.0f);
+    float btnGap = S(10.0f);
+    float addBtnX = startX + contentW - addBtnW;
+    float sort2X = addBtnX - btnGap - sortBtnW;
+    float sort1X = sort2X - btnGap - sortBtnW;
 
-    Rectangle searchBox = { startX + 260, 65, 240, 36 };
-    if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
-        Vector2 m = GetMousePosition();
-        activeCustomerSearch = CheckCollisionPointRec(m, searchBox);
+    bool hasFilter = (strlen(customerSearch) > 0);
+    float clearBtnW = hasFilter ? S(82.0f) : 0.0f;
+    float searchW = sort1X - startX - btnGap - (hasFilter ? (clearBtnW + S(8.0f)) : 0.0f);
+    if (searchW < S(180.0f)) searchW = S(180.0f);
+
+    Rectangle searchBox = { startX, barY, searchW, S(42.0f) };
+    UI::TextBox(searchBox, customerSearch, sizeof(customerSearch), "Tìm theo tên, SĐT hoặc biển số xe...", UI::TB_NONE, false, false, S(15.5f));
+
+    if (hasFilter) {
+        if (UI::Button(Rectangle{ startX + searchW + S(8.0f), barY, clearBtnW, S(42.0f) }, "Xóa lọc", UI::BTN_SECONDARY, false, S(14.5f))) {
+            memset(customerSearch, 0, sizeof(customerSearch));
+        }
     }
 
-    DrawTextUI("Tìm kiếm (Tên / SĐT / Biển số):", startX, 72, 16, DARKGRAY);
-    GuiTextBox(searchBox, customerSearch, 128, activeCustomerSearch);
-
-    // Nút sắp xếp khách hàng theo số dư ví sử dụng MyVector::sort và operator< / operator>
-    if (GuiButton((Rectangle){ startX + 510, 65, 110, 36 }, "Ví Tăng Dần")) {
+    if (UI::SortButton(Rectangle{ sort1X, barY, sortBtnW, S(42.0f) }, "Số dư tăng", customerBalanceSortState == 1 ? 1 : 0)) {
         um.sortCustomersByBalance(true);
+        customerBalanceSortState = 1;
     }
-    if (GuiButton((Rectangle){ startX + 628, 65, 115, 36 }, "Ví Giảm Dần")) {
+    if (UI::SortButton(Rectangle{ sort2X, barY, sortBtnW, S(42.0f) }, "Số dư giảm", customerBalanceSortState == -1 ? -1 : 0)) {
         um.sortCustomersByBalance(false);
+        customerBalanceSortState = -1;
     }
 
-    float addCustBtnW = 235.0f;
-    if (GuiButton((Rectangle){ startX + contentW - addCustBtnW, 63, addCustBtnW, 38 }, "+ THÊM TÀI KHOẢN KHÁCH")) {
+    if (UI::Button(Rectangle{ addBtnX, barY, addBtnW, S(42.0f) },
+                   showAddCustomerForm ? "Đóng biểu mẫu" : "+ Thêm khách hàng",
+                   showAddCustomerForm ? UI::BTN_SECONDARY : UI::BTN_PRIMARY, false, S(15.5f))) {
         showAddCustomerForm = !showAddCustomerForm;
         showEditCustomerForm = false;
+        errCustUsername = errCustPassword = errCustName = errCustBattery = errCustBalance = "";
         customerStatusMsg = "";
     }
 
-    if (!customerStatusMsg.empty()) {
-        DrawTextUI(customerStatusMsg, startX, 108, 16, (customerStatusMsg.find("thành công") != string::npos) ? GREEN : RED);
-    }
+    float curY = barY + S(54.0f);
 
-    // FORM THÊM TÀI KHOẢN KHÁCH HÀNG MỚI (CÓ CHỌN Ô TÔ ĐIỆN / XE MÁY ĐIỆN)
+    // --- FORM THEM TAI KHOAN KHACH HANG MOI ---
     if (showAddCustomerForm) {
-        float formY = 130.0f;
-        float formH = 190.0f;
-        DrawRectangleRounded((Rectangle){ startX, formY, contentW, formH }, 0.05f, 4, (Color){ 241, 245, 249, 255 });
-        DrawRectangleRoundedLines((Rectangle){ startX, formY, contentW, formH }, 0.05f, 4, (Color){ 148, 163, 184, 255 });
-        DrawTextUI("THÔNG TIN TÀI KHOẢN KHÁCH HÀNG MỚI:", startX + 20, formY + 12, 17, (Color){ 30, 41, 59, 255 });
+        float formH = S(212.0f);
+        Rectangle formRect = { startX, curY, contentW, formH };
+        Theme::AccentCard(formRect, PRIMARY, 12.0f);
+        Theme::Text("THÊM TÀI KHOẢN KHÁCH HÀNG MỚI", startX + S(22.0f), curY + S(14.0f), S(17.0f), PRIMARY, BOLD);
 
-        Rectangle bUser = { startX + 110, formY + 42, 140, 32 };
-        Rectangle bPass = { startX + 355, formY + 42, 140, 32 };
-        Rectangle bName = { startX + 585, formY + 42, contentW - 605, 32 };
-        Rectangle bPhone = { startX + 110, formY + 89, 140, 32 };
-        Rectangle bPlate = { startX + 355, formY + 89, 140, 32 };
-        Rectangle bCar = { startX + 585, formY + 89, 130, 32 };
-        Rectangle bBat = { startX + 810, formY + 89, 85, 32 };
-        Rectangle bBal = { startX + 185, formY + 136, 160, 32 };
+        float colW = (contentW - S(44.0f) - S(42.0f)) / 4.0f;
+        float c1 = startX + S(22.0f);
+        float c2 = c1 + colW + S(14.0f);
+        float c3 = c2 + colW + S(14.0f);
+        float c4 = c3 + colW + S(14.0f);
 
-        if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
-            Vector2 m = GetMousePosition();
-            if (CheckCollisionPointRec(m, bUser)) activeCustField = 1;
-            else if (CheckCollisionPointRec(m, bPass)) activeCustField = 2;
-            else if (CheckCollisionPointRec(m, bName)) activeCustField = 3;
-            else if (CheckCollisionPointRec(m, bPhone)) activeCustField = 4;
-            else if (CheckCollisionPointRec(m, bPlate)) activeCustField = 5;
-            else if (CheckCollisionPointRec(m, bCar)) activeCustField = 6;
-            else if (CheckCollisionPointRec(m, bBat)) activeCustField = 7;
-            else if (CheckCollisionPointRec(m, bBal)) activeCustField = 8;
-        }
+        UI::FieldLabel(c1, curY + S(42.0f), "Tên đăng nhập", true);
+        UI::FieldLabel(c2, curY + S(42.0f), "Mật khẩu", true);
+        UI::FieldLabel(c3, curY + S(42.0f), "Họ và tên", true);
+        UI::FieldLabel(c4, curY + S(42.0f), "Số điện thoại", false);
 
-        DrawTextUI("Tài khoản:", startX + 20, formY + 48, 15, DARKGRAY);
-        GuiTextBox(bUser, newCustUsername, 64, activeCustField == 1);
+        UI::TextBox(Rectangle{ c1, curY + S(64.0f), colW, S(40.0f) }, newCustUsername, 64, "VD: khach4", UI::TB_NONE, false, !errCustUsername.empty(), S(15.5f));
+        UI::TextBox(Rectangle{ c2, curY + S(64.0f), colW, S(40.0f) }, newCustPassword, 64, "Nhập mật khẩu...", UI::TB_NONE, false, !errCustPassword.empty(), S(15.5f));
+        UI::TextBox(Rectangle{ c3, curY + S(64.0f), colW, S(40.0f) }, newCustName, 64, "VD: Nguyễn Văn D", UI::TB_NONE, false, !errCustName.empty(), S(15.5f));
+        UI::TextBox(Rectangle{ c4, curY + S(64.0f), colW, S(40.0f) }, newCustPhone, 32, "VD: 0905123456", UI::TB_NONE, false, false, S(15.5f));
 
-        DrawTextUI("Mật khẩu:", startX + 270, formY + 48, 15, DARKGRAY);
-        GuiTextBox(bPass, newCustPassword, 64, activeCustField == 2);
+        UI::FieldError(c1, curY + S(106.0f), errCustUsername);
+        UI::FieldError(c2, curY + S(106.0f), errCustPassword);
+        UI::FieldError(c3, curY + S(106.0f), errCustName);
 
-        DrawTextUI("Họ Tên:", startX + 515, formY + 48, 15, DARKGRAY);
-        GuiTextBox(bName, newCustName, 64, activeCustField == 3);
+        float r2Y = curY + S(124.0f);
+        UI::FieldLabel(c1, r2Y, "Biển số xe", false);
+        UI::FieldLabel(c2, r2Y, "Dòng xe", false);
+        UI::FieldLabel(c3, r2Y, "Pin (kWh) & Số dư (VND)", true);
+        UI::FieldLabel(c4, r2Y, "Loại xe & Thao tác", true);
 
-        DrawTextUI("SĐT:", startX + 20, formY + 95, 15, DARKGRAY);
-        GuiTextBox(bPhone, newCustPhone, 32, activeCustField == 4);
+        UI::TextBox(Rectangle{ c1, r2Y + S(22.0f), colW, S(40.0f) }, newCustPlate, 32, "VD: 43A-88888", UI::TB_NONE, false, false, S(15.5f));
+        UI::TextBox(Rectangle{ c2, r2Y + S(22.0f), colW, S(40.0f) }, newCustCarModel, 32, "VD: VinFast VF8 / Feliz S", UI::TB_NONE, false, false, S(15.5f));
 
-        DrawTextUI("Biển số xe:", startX + 270, formY + 95, 15, DARKGRAY);
-        GuiTextBox(bPlate, newCustPlate, 32, activeCustField == 5);
+        float halfW = (colW - S(8.0f)) / 2.0f;
+        UI::TextBox(Rectangle{ c3, r2Y + S(22.0f), halfW, S(40.0f) }, newCustBattery, 32, "Pin kWh", UI::TB_NUMERIC, false, !errCustBattery.empty(), S(15.5f));
+        UI::TextBox(Rectangle{ c3 + halfW + S(8.0f), r2Y + S(22.0f), halfW, S(40.0f) }, newCustBalance, 32, "Số dư", UI::TB_NUMERIC, false, !errCustBalance.empty(), S(15.5f));
+        UI::FieldError(c3, r2Y + S(64.0f), !errCustBattery.empty() ? errCustBattery : errCustBalance);
 
-        DrawTextUI("Dòng xe:", startX + 515, formY + 95, 15, DARKGRAY);
-        GuiTextBox(bCar, newCustCarModel, 32, activeCustField == 6);
-
-        DrawTextUI("Pin kWh:", startX + 735, formY + 95, 15, DARKGRAY);
-        GuiTextBox(bBat, newCustBattery, 32, activeCustField == 7);
-
-        DrawTextUI("Số dư ban đầu (VNĐ):", startX + 20, formY + 142, 15, DARKGRAY);
-        GuiTextBox(bBal, newCustBalance, 32, activeCustField == 8);
-
-        DrawTextUI("Loại xe:", startX + 365, formY + 142, 15, DARKGRAY);
-        if (GuiButton((Rectangle){ startX + 430, formY + 136, 115, 32 }, newCustVehicleType == 0 ? "[Ô tô điện]" : "Ô tô điện")) {
+        if (UI::Button(Rectangle{ c4, r2Y + S(22.0f), S(90.0f), S(40.0f) }, "Ô tô điện",
+                       newCustVehicleType == 0 ? UI::BTN_PRIMARY : UI::BTN_SECONDARY, false, S(14.0f))) {
             newCustVehicleType = 0;
             strcpy(newCustBattery, "80");
         }
-        if (GuiButton((Rectangle){ startX + 555, formY + 136, 125, 32 }, newCustVehicleType == 1 ? "[Xe máy điện]" : "Xe máy điện")) {
+        if (UI::Button(Rectangle{ c4 + S(96.0f), r2Y + S(22.0f), S(102.0f), S(40.0f) }, "Xe máy điện",
+                       newCustVehicleType == 1 ? UI::BTN_PRIMARY : UI::BTN_SECONDARY, false, S(14.0f))) {
             newCustVehicleType = 1;
             strcpy(newCustBattery, "3.5");
         }
 
-        if (GuiButton((Rectangle){ startX + contentW - 270, formY + 136, 150, 36 }, "Xác Nhận Tạo")) {
-            if (strlen(newCustUsername) == 0 || strlen(newCustPassword) == 0 || strlen(newCustName) == 0) {
-                customerStatusMsg = "Vui lòng nhập ít nhất Tên đăng nhập, Mật khẩu và Họ Tên!";
-            } else if (um.usernameExists(newCustUsername)) {
-                customerStatusMsg = "Tên đăng nhập này đã tồn tại trong hệ thống!";
-            } else {
-                string nextId = um.generateNextCustomerId();
-                float bat = (float)atof(newCustBattery);
-                if (bat <= 0) bat = (newCustVehicleType == 1) ? 3.5f : 75.0f;
-                float bal = (float)atof(newCustBalance);
-                if (bal < 0) bal = 0.0f;
+        if (UI::Button(Rectangle{ startX + contentW - S(138.0f), r2Y + S(22.0f), S(118.0f), S(40.0f) }, "Tạo mới", UI::BTN_SUCCESS, false, S(15.0f))) {
+            errCustUsername = (strlen(newCustUsername) == 0) ? "Nhập tài khoản!" : (um.usernameExists(newCustUsername) ? "Đã tồn tại!" : "");
+            errCustPassword = (strlen(newCustPassword) == 0) ? "Nhập mật khẩu!" : "";
+            errCustName     = (strlen(newCustName) == 0) ? "Nhập họ tên!" : "";
+            float bat = (float)atof(newCustBattery);
+            float bal = (float)atof(newCustBalance);
+            errCustBattery  = (bat <= 0.0f) ? "Pin > 0!" : "";
+            errCustBalance  = (bal < 0.0f) ? "Số dư >= 0!" : "";
 
+            if (errCustUsername.empty() && errCustPassword.empty() && errCustName.empty() && errCustBattery.empty() && errCustBalance.empty()) {
+                string nextId = um.generateNextCustomerId();
                 Customer c(nextId, newCustUsername, newCustPassword, newCustName,
                            newCustPhone, newCustPlate, newCustCarModel, bat, bal, 30.0f,
                            (VehicleType)newCustVehicleType);
                 um.addCustomer(c);
                 autoSave();
                 customerStatusMsg = "Tạo tài khoản " + string(newCustUsername) + " (Mã: " + nextId + ") thành công!";
+                toast.Show(customerStatusMsg, UI::TOAST_SUCCESS);
                 showAddCustomerForm = false;
                 memset(newCustUsername, 0, sizeof(newCustUsername));
                 memset(newCustPassword, 0, sizeof(newCustPassword));
                 memset(newCustName, 0, sizeof(newCustName));
             }
         }
-        if (GuiButton((Rectangle){ startX + contentW - 110, formY + 136, 95, 36 }, "Hủy")) {
-            showAddCustomerForm = false;
-        }
+        curY += formH + S(14.0f);
     }
 
-    // FORM SỬA THÔNG TIN KHÁCH HÀNG (Admin CRUD)
+    // --- FORM SUA THONG TIN KHACH HANG ---
     if (showEditCustomerForm) {
-        float formY = 130.0f;
-        float formH = 190.0f;
-        DrawRectangleRounded((Rectangle){ startX, formY, contentW, formH }, 0.05f, 4, (Color){ 224, 242, 254, 255 });
-        DrawRectangleRoundedLines((Rectangle){ startX, formY, contentW, formH }, 0.05f, 4, (Color){ 2, 132, 199, 255 });
-        DrawTextUI(TextFormat("CHỈNH SỬA THÔNG TIN KHÁCH HÀNG: %s", editCustId.c_str()), startX + 20, formY + 12, 17, (Color){ 3, 105, 161, 255 });
+        float formH = S(205.0f);
+        Rectangle formRect = { startX, curY, contentW, formH };
+        Theme::AccentCard(formRect, INFO, 12.0f);
+        Theme::Text("CHỈNH SỬA THÔNG TIN KHÁCH HÀNG: " + editCustId, startX + S(22.0f), curY + S(14.0f), S(17.0f), INFO, BOLD);
 
-        Rectangle bName = { startX + 100, formY + 42, 210, 32 };
-        Rectangle bPhone = { startX + 390, formY + 42, 150, 32 };
-        Rectangle bPass = { startX + 665, formY + 42, 160, 32 };
-        Rectangle bPlate = { startX + 100, formY + 89, 150, 32 };
-        Rectangle bCar = { startX + 345, formY + 89, 160, 32 };
-        Rectangle bBat = { startX + 610, formY + 89, 85, 32 };
-        Rectangle bPct = { startX + 795, formY + 89, 80, 32 };
+        float colW = (contentW - S(44.0f) - S(42.0f)) / 4.0f;
+        float c1 = startX + S(22.0f);
+        float c2 = c1 + colW + S(14.0f);
+        float c3 = c2 + colW + S(14.0f);
+        float c4 = c3 + colW + S(14.0f);
 
-        if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
-            Vector2 m = GetMousePosition();
-            if (CheckCollisionPointRec(m, bName)) activeEditCustField = 1;
-            else if (CheckCollisionPointRec(m, bPhone)) activeEditCustField = 2;
-            else if (CheckCollisionPointRec(m, bPass)) activeEditCustField = 3;
-            else if (CheckCollisionPointRec(m, bPlate)) activeEditCustField = 4;
-            else if (CheckCollisionPointRec(m, bCar)) activeEditCustField = 5;
-            else if (CheckCollisionPointRec(m, bBat)) activeEditCustField = 6;
-            else if (CheckCollisionPointRec(m, bPct)) activeEditCustField = 7;
-        }
+        UI::FieldLabel(c1, curY + S(42.0f), "Họ và tên", true);
+        UI::FieldLabel(c2, curY + S(42.0f), "Số điện thoại", false);
+        UI::FieldLabel(c3, curY + S(42.0f), "Mật khẩu mới (để trống nếu giữ)", false);
+        UI::FieldLabel(c4, curY + S(42.0f), "Biển số xe", false);
 
-        DrawTextUI("Họ Tên:", startX + 20, formY + 48, 15, DARKGRAY);
-        GuiTextBox(bName, editCustName, 64, activeEditCustField == 1);
+        UI::TextBox(Rectangle{ c1, curY + S(64.0f), colW, S(40.0f) }, editCustName, 64, "Họ tên...", UI::TB_NONE, false, !errCustName.empty(), S(15.5f));
+        UI::TextBox(Rectangle{ c2, curY + S(64.0f), colW, S(40.0f) }, editCustPhone, 32, "Số điện thoại...", UI::TB_NONE, false, false, S(15.5f));
+        UI::TextBox(Rectangle{ c3, curY + S(64.0f), colW, S(40.0f) }, editCustPassword, 64, "Mật khẩu mới...", UI::TB_NONE, false, false, S(15.5f));
+        UI::TextBox(Rectangle{ c4, curY + S(64.0f), colW, S(40.0f) }, editCustPlate, 32, "Biển số...", UI::TB_NONE, false, false, S(15.5f));
+        UI::FieldError(c1, curY + S(106.0f), errCustName);
 
-        DrawTextUI("SĐT:", startX + 330, formY + 48, 15, DARKGRAY);
-        GuiTextBox(bPhone, editCustPhone, 32, activeEditCustField == 2);
+        float r2Y = curY + S(122.0f);
+        UI::FieldLabel(c1, r2Y, "Dòng xe", false);
+        UI::FieldLabel(c2, r2Y, "Pin tối đa (kWh) & % Pin", true);
+        UI::FieldLabel(c3, r2Y, "Loại phương tiện", true);
 
-        DrawTextUI("Mật khẩu mới:", startX + 555, formY + 48, 15, DARKGRAY);
-        GuiTextBox(bPass, editCustPassword, 64, activeEditCustField == 3);
+        UI::TextBox(Rectangle{ c1, r2Y + S(22.0f), colW, S(40.0f) }, editCustCarModel, 32, "Dòng xe...", UI::TB_NONE, false, false, S(15.5f));
+        float halfW = (colW - S(8.0f)) / 2.0f;
+        UI::TextBox(Rectangle{ c2, r2Y + S(22.0f), halfW, S(40.0f) }, editCustBattery, 32, "kWh", UI::TB_NUMERIC, false, false, S(15.5f));
+        UI::TextBox(Rectangle{ c2 + halfW + S(8.0f), r2Y + S(22.0f), halfW, S(40.0f) }, editCustBatPct, 32, "%", UI::TB_NUMERIC, false, false, S(15.5f));
 
-        DrawTextUI("Biển số:", startX + 20, formY + 95, 15, DARKGRAY);
-        GuiTextBox(bPlate, editCustPlate, 32, activeEditCustField == 4);
-
-        DrawTextUI("Dòng xe:", startX + 270, formY + 95, 15, DARKGRAY);
-        GuiTextBox(bCar, editCustCarModel, 32, activeEditCustField == 5);
-
-        DrawTextUI("Pin (kWh):", startX + 525, formY + 95, 15, DARKGRAY);
-        GuiTextBox(bBat, editCustBattery, 32, activeEditCustField == 6);
-
-        DrawTextUI("% Pin:", startX + 725, formY + 95, 15, DARKGRAY);
-        GuiTextBox(bPct, editCustBatPct, 32, activeEditCustField == 7);
-
-        DrawTextUI("Loại phương tiện:", startX + 20, formY + 142, 15, DARKGRAY);
-        if (GuiButton((Rectangle){ startX + 160, formY + 136, 120, 32 }, editCustVehicleType == 0 ? "[Ô tô điện]" : "Ô tô điện")) {
+        if (UI::Button(Rectangle{ c3, r2Y + S(22.0f), S(105.0f), S(40.0f) }, "Ô tô điện",
+                       editCustVehicleType == 0 ? UI::BTN_PRIMARY : UI::BTN_SECONDARY, false, S(14.5f))) {
             editCustVehicleType = 0;
         }
-        if (GuiButton((Rectangle){ startX + 290, formY + 136, 130, 32 }, editCustVehicleType == 1 ? "[Xe máy điện]" : "Xe máy điện")) {
+        if (UI::Button(Rectangle{ c3 + S(112.0f), r2Y + S(22.0f), S(115.0f), S(40.0f) }, "Xe máy điện",
+                       editCustVehicleType == 1 ? UI::BTN_PRIMARY : UI::BTN_SECONDARY, false, S(14.5f))) {
             editCustVehicleType = 1;
         }
 
-        if (GuiButton((Rectangle){ startX + contentW - 270, formY + 136, 150, 36 }, "Lưu Thay Đổi")) {
-            float cap = (float)atof(editCustBattery);
-            if (cap <= 0.0f) cap = (editCustVehicleType == 1) ? 3.5f : 75.0f;
-            float pct = (float)atof(editCustBatPct);
-            if (pct < 0.0f) pct = 0.0f;
-            if (pct > 100.0f) pct = 100.0f;
-
-            if (um.updateCustomer(editCustId, editCustName, editCustPhone, editCustPlate, editCustCarModel, cap, pct, editCustPassword, editCustVehicleType)) {
-                autoSave();
-                customerStatusMsg = "Cập nhật thông tin khách hàng " + editCustId + " thành công!";
-                showEditCustomerForm = false;
-            }
-        }
-        if (GuiButton((Rectangle){ startX + contentW - 110, formY + 136, 95, 36 }, "Hủy")) {
-            showEditCustomerForm = false;
-        }
-    }
-
-    // DANH SÁCH BẢNG KHÁCH HÀNG TOÀN MÀN HÌNH (CÓ CUỘN CHUỘT)
-    float tableStartY = (showAddCustomerForm || showEditCustomerForm) ? 335.0f : 130.0f;
-    float tableH = (float)GetScreenHeight() - tableStartY - 30.0f;
-
-    DrawRectangle((int)startX, (int)tableStartY, (int)contentW, (int)tableH, WHITE);
-    DrawRectangleLines((int)startX, (int)tableStartY, (int)contentW, (int)tableH, (Color){ 203, 213, 225, 255 });
-
-    DrawRectangle((int)startX, (int)tableStartY, (int)contentW, 40, (Color){ 241, 245, 249, 255 });
-    DrawTextUI("Mã KH", startX + 15, tableStartY + 10, 16, (Color){ 71, 85, 105, 255 });
-    DrawTextUI("Họ Tên", startX + contentW * 0.08f, tableStartY + 10, 16, (Color){ 71, 85, 105, 255 });
-    DrawTextUI("SĐT", startX + contentW * 0.23f, tableStartY + 10, 16, (Color){ 71, 85, 105, 255 });
-    DrawTextUI("Biển Số", startX + contentW * 0.34f, tableStartY + 10, 16, (Color){ 71, 85, 105, 255 });
-    DrawTextUI("Phương Tiện & Pin", startX + contentW * 0.44f, tableStartY + 10, 16, (Color){ 71, 85, 105, 255 });
-    DrawTextUI("Số Dư Ví", startX + contentW * 0.67f, tableStartY + 10, 16, (Color){ 22, 163, 74, 255 });
-    DrawTextUI("Thao Tác", startX + contentW - 260, tableStartY + 10, 16, (Color){ 71, 85, 105, 255 });
-
-    string kw = toLower(customerSearch);
-    int matchedCount = 0;
-    for (auto& c : um.getCustomers()) {
-        if (!kw.empty()) {
-            if (toLower(c.getName()).find(kw) == string::npos &&
-                toLower(c.getPhone()).find(kw) == string::npos &&
-                toLower(c.getLicensePlate()).find(kw) == string::npos) {
-                continue;
-            }
-        }
-        matchedCount++;
-    }
-
-    Rectangle viewArea = { startX, tableStartY + 40.0f, contentW, tableH - 40.0f };
-    DrawVerticalScrollbar(viewArea, matchedCount * 38.0f + 16.0f, scrollAdminCustomers);
-
-    BeginScissorMode((int)viewArea.x, (int)viewArea.y, (int)viewArea.width - 10, (int)viewArea.height);
-    float rowY = viewArea.y + 10.0f - scrollAdminCustomers;
-    for (auto& c : um.getCustomers()) {
-        if (!kw.empty()) {
-            if (toLower(c.getName()).find(kw) == string::npos &&
-                toLower(c.getPhone()).find(kw) == string::npos &&
-                toLower(c.getLicensePlate()).find(kw) == string::npos) {
-                continue;
-            }
-        }
-
-        DrawTextUI(c.getId(), startX + 15, rowY, 16, (Color){ 15, 23, 42, 255 });
-        DrawTextUI(c.getName(), startX + contentW * 0.08f, rowY, 16, (Color){ 15, 23, 42, 255 });
-        DrawTextUI(c.getPhone(), startX + contentW * 0.23f, rowY, 16, (Color){ 100, 116, 139, 255 });
-        DrawTextUI(c.getLicensePlate(), startX + contentW * 0.34f, rowY, 16, (Color){ 15, 23, 42, 255 });
-        DrawTextUI(TextFormat("[%s] %s (%.1fkWh - %.0f%%)",
-                   c.getVehicleTypeName().c_str(), c.getCarModel().c_str(),
-                   c.getBatteryCapacity(), c.getBatteryPercent()),
-                   startX + contentW * 0.44f, rowY, 15, (Color){ 71, 85, 105, 255 });
-        DrawTextUI(formatMoney(c.getBalance()), startX + contentW * 0.67f, rowY, 16, (Color){ 22, 163, 74, 255 });
-
-        if (GuiButton((Rectangle){ startX + contentW - 265, rowY - 4, 95, 28 }, "+ Nạp Tiền")) {
-            showTopupModal = true;
-            topupTargetCustomerId = c.getId();
-            adminTopupMsg = "";
-            strcpy(adminTopupAmount, "100000");
-        }
-
-        if (GuiButton((Rectangle){ startX + contentW - 162, rowY - 4, 68, 28 }, "Sửa")) {
-            editCustId = c.getId();
-            strncpy(editCustName, c.getName().c_str(), sizeof(editCustName) - 1);
-            strncpy(editCustPhone, c.getPhone().c_str(), sizeof(editCustPhone) - 1);
-            strncpy(editCustPlate, c.getLicensePlate().c_str(), sizeof(editCustPlate) - 1);
-            strncpy(editCustCarModel, c.getCarModel().c_str(), sizeof(editCustCarModel) - 1);
-            snprintf(editCustBattery, sizeof(editCustBattery), "%.1f", c.getBatteryCapacity());
-            snprintf(editCustBatPct, sizeof(editCustBatPct), "%.0f", c.getBatteryPercent());
-            editCustVehicleType = (int)c.getVehicleType();
-            memset(editCustPassword, 0, sizeof(editCustPassword));
-            showEditCustomerForm = true;
-            showAddCustomerForm = false;
-            customerStatusMsg = "";
-        }
-
-        if (GuiButton((Rectangle){ startX + contentW - 86, rowY - 4, 65, 28 }, "Xóa")) {
-            if (sem.getActiveSession(c.getId()) != nullptr) {
-                customerStatusMsg = "Không thể xóa khách hàng đang có phiên sạc hoạt động!";
+        if (UI::Button(Rectangle{ c4, r2Y + S(22.0f), S(132.0f), S(40.0f) }, "Lưu thay đổi", UI::BTN_PRIMARY, false, S(15.0f))) {
+            if (strlen(editCustName) == 0) {
+                errCustName = "Họ tên không được để trống!";
             } else {
-                string delId = c.getId();
-                if (um.deleteCustomer(delId)) {
+                float cap = (float)atof(editCustBattery);
+                if (cap <= 0.0f) cap = (editCustVehicleType == 1) ? 3.5f : 75.0f;
+                float pct = (float)atof(editCustBatPct);
+                if (pct < 0.0f) pct = 0.0f;
+                if (pct > 100.0f) pct = 100.0f;
+
+                if (um.updateCustomer(editCustId, editCustName, editCustPhone, editCustPlate, editCustCarModel, cap, pct, editCustPassword, editCustVehicleType)) {
                     autoSave();
-                    customerStatusMsg = "Đã xóa khách hàng " + delId + " thành công!";
-                    break;
+                    customerStatusMsg = "Cập nhật thông tin khách hàng " + editCustId + " thành công!";
+                    toast.Show(customerStatusMsg, UI::TOAST_SUCCESS);
+                    showEditCustomerForm = false;
                 }
             }
         }
-
-        rowY += 38.0f;
+        if (UI::Button(Rectangle{ c4 + S(140.0f), r2Y + S(22.0f), S(82.0f), S(40.0f) }, "Hủy", UI::BTN_SECONDARY, false, S(15.0f))) {
+            showEditCustomerForm = false;
+        }
+        curY += formH + S(14.0f);
     }
-    EndScissorMode();
+
+    // --- BANG DANH SACH KHACH HANG ---
+    float tableH = (float)GetScreenHeight() - curY - S(18.0f);
+    string kw = toLower(customerSearch);
+
+    MyVector<Customer*> matched;
+    for (auto& c : um.getCustomers()) {
+        if (!kw.empty()) {
+            if (toLower(c.getName()).find(kw) == string::npos &&
+                toLower(c.getPhone()).find(kw) == string::npos &&
+                toLower(c.getLicensePlate()).find(kw) == string::npos &&
+                toLower(c.getId()).find(kw) == string::npos) {
+                continue;
+            }
+        }
+        matched.push_back(&c);
+    }
+
+    const UI::TableColumn cols[] = {
+        { "Mã KH",              0.58f, false },
+        { "Họ và tên",          1.38f, false },
+        { "Số điện thoại",      1.08f, false },
+        { "Biển số",            0.96f, false },
+        { "Phương tiện & Pin",  2.48f, false },
+        { "Số dư ví",           1.32f, true  },
+        { "Thao tác",           2.20f, false }
+    };
+    UI::Table tbl(Rectangle{ startX, curY, contentW, tableH }, cols, 7, S(48.0f));
+    tbl.SetSortIndicator(5, customerBalanceSortState);
+    tbl.Begin((int)matched.size(), scrollAdminCustomers);
+
+    if (matched.empty()) {
+        tbl.EmptyMessage("Không tìm thấy khách hàng nào phù hợp với từ khóa.");
+    } else {
+        for (int r = 0; r < (int)matched.size(); ++r) {
+            if (!tbl.IsRowVisible(r)) continue;
+            Customer* c = matched[(size_t)r];
+
+            tbl.Cell(r, 0, c->getId(), PRIMARY, BOLD);
+            tbl.Cell(r, 1, c->getName(), TEXT, BOLD);
+            tbl.Cell(r, 2, c->getPhone(), TEXT_SECONDARY, REGULAR);
+            tbl.Cell(r, 3, c->getLicensePlate(), TEXT, REGULAR);
+
+            Rectangle vehCell = tbl.CellRect(r, 4);
+            bool isMoto = (c->getVehicleType() == VEHICLE_MOTORBIKE);
+            float bw = UI::Badge(vehCell.x, vehCell.y + S(12.0f), c->getVehicleTypeName(),
+                                 isMoto ? VIOLET_ACCENT : INFO, isMoto ? VIOLET_SOFT : INFO_SOFT, S(12.5f));
+            string modelInfo = TextFormat("%s (%.1fkWh)", c->getCarModel().c_str(), c->getBatteryCapacity());
+            Theme::Text(Theme::TextFit(modelInfo, vehCell.width - bw - S(6.0f), S(14.5f)),
+                        vehCell.x + bw + S(2.0f), vehCell.y + S(15.5f), S(14.5f), TEXT_SECONDARY, REGULAR);
+
+            tbl.Cell(r, 5, formatMoney(c->getBalance()), SUCCESS, BOLD);
+
+            Rectangle actCell = tbl.CellRect(r, 6);
+            float bGap = S(5.0f);
+            float availW = actCell.width - S(6.0f) - 2.0f * bGap;
+            float wNap = floorf(availW * 0.44f);
+            float wSua = floorf(availW * 0.28f);
+            float wXoa = availW - wNap - wSua;
+            float ax = actCell.x + S(2.0f);
+            float ay = actCell.y + S(7.0f);
+            if (UI::Button(Rectangle{ ax, ay, wNap, S(34.0f) }, "+ Nạp tiền", UI::BTN_SUCCESS, false, S(13.5f))) {
+                showTopupModal = true;
+                topupTargetCustomerId = c->getId();
+                adminTopupMsg = "";
+                strcpy(adminTopupAmount, "100000");
+            }
+            if (UI::Button(Rectangle{ ax + wNap + bGap, ay, wSua, S(34.0f) }, "Sửa", UI::BTN_SECONDARY, false, S(13.5f))) {
+                editCustId = c->getId();
+                strncpy(editCustName, c->getName().c_str(), sizeof(editCustName) - 1);
+                strncpy(editCustPhone, c->getPhone().c_str(), sizeof(editCustPhone) - 1);
+                strncpy(editCustPlate, c->getLicensePlate().c_str(), sizeof(editCustPlate) - 1);
+                strncpy(editCustCarModel, c->getCarModel().c_str(), sizeof(editCustCarModel) - 1);
+                snprintf(editCustBattery, sizeof(editCustBattery), "%.1f", c->getBatteryCapacity());
+                snprintf(editCustBatPct, sizeof(editCustBatPct), "%.0f", c->getBatteryPercent());
+                editCustVehicleType = (int)c->getVehicleType();
+                memset(editCustPassword, 0, sizeof(editCustPassword));
+                errCustName = "";
+                showEditCustomerForm = true;
+                showAddCustomerForm = false;
+            }
+            if (UI::Button(Rectangle{ ax + wNap + wSua + 2.0f * bGap, ay, wXoa, S(34.0f) }, "Xóa", UI::BTN_DANGER, false, S(13.5f))) {
+                AskConfirm(CONFIRM_DELETE_CUSTOMER, "Xác nhận xóa khách hàng",
+                           "Bạn có chắc chắn muốn xóa tài khoản khách hàng [" + c->getId() + "] " + c->getName() + " không?",
+                           "Xóa khách hàng", c->getId());
+            }
+        }
+    }
+    tbl.End();
 }
 
 // =====================================================================
-// MODAL HOP THOAI NAP TIEN CHO KHACH HANG (CAN GIUA TOAN MAN HINH)
+// MODAL HOP THOAI NAP TIEN CHO KHACH HANG
 // =====================================================================
 
 void AppUI::DrawAdminTopupModal() {
-    float screenW = (float)GetScreenWidth();
-    float screenH = (float)GetScreenHeight();
-
-    DrawRectangle(0, 0, (int)screenW, (int)screenH, (Color){ 0, 0, 0, 160 });
-
     Customer* c = um.getCustomerById(topupTargetCustomerId);
     if (!c) {
         showTopupModal = false;
         return;
     }
 
-    float modalW = 540.0f;
-    float modalH = 410.0f;
-    float modalX = (screenW - modalW) / 2.0f;
-    float modalY = (screenH - modalH) / 2.0f;
+    Rectangle body = UI::ModalPanel("NẠP TIỀN VÀO VÍ KHÁCH HÀNG", S(520.0f), S(395.0f), PRIMARY);
 
-    DrawRectangleRounded((Rectangle){ modalX, modalY, modalW, modalH }, 0.05f, 4, WHITE);
-    DrawRectangleRoundedLines((Rectangle){ modalX, modalY, modalW, modalH }, 0.05f, 4, (Color){ 203, 213, 225, 255 });
+    Theme::Text(TextFormat("Khách hàng: %s  (Mã: %s)", c->getName().c_str(), c->getId().c_str()),
+                body.x, body.y, S(17.0f), TEXT, BOLD);
+    Theme::Text(TextFormat("Số dư hiện tại: %s", formatMoney(c->getBalance()).c_str()),
+                body.x, body.y + S(28.0f), S(18.0f), SUCCESS, BOLD);
 
-    DrawRectangleRounded((Rectangle){ modalX, modalY, modalW, 60 }, 0.05f, 4, (Color){ 30, 58, 138, 255 });
-    DrawRectangleRounded((Rectangle){ modalX + 20, modalY, modalW - 40, 4 }, 0.5f, 4, (Color){ 234, 179, 8, 255 });
+    UI::FieldLabel(body.x, body.y + S(64.0f), "Chọn nhanh mệnh giá nạp", false);
+    float qW = (body.width - S(30.0f)) / 4.0f;
+    float qY = body.y + S(88.0f);
 
-    float tW = 270.0f;
-    if (uiFont.texture.id != 0) tW = MeasureTextEx(uiFont, "NẠP TIỀN CHO KHÁCH HÀNG", 22, 1.0f).x;
-    DrawTextUI("NẠP TIỀN CHO KHÁCH HÀNG", modalX + (modalW - tW) / 2.0f, modalY + 18, 22, WHITE);
-
-    DrawTextUI(TextFormat("Khách hàng: %s  (Mã: %s)", c->getName().c_str(), c->getId().c_str()), modalX + 35, modalY + 80, 17, (Color){ 15, 23, 42, 255 });
-    DrawTextUI(TextFormat("Số dư hiện tại: %s", formatMoney(c->getBalance()).c_str()), modalX + 35, modalY + 115, 18, (Color){ 22, 163, 74, 255 });
-
-    DrawTextUI("Chọn nhanh mệnh giá:", modalX + 35, modalY + 155, 15, DARKGRAY);
-    if (GuiButton((Rectangle){ modalX + 35, modalY + 180, 105, 38 }, "+ 50,000 đ")) {
-        um.topupCustomerBalance(c->getId(), 50000.0f);
-        autoSave();
-        adminTopupMsg = "Nạp thành công 50,000 VNĐ!";
-    }
-    if (GuiButton((Rectangle){ modalX + 150, modalY + 180, 105, 38 }, "+ 100,000 đ")) {
-        um.topupCustomerBalance(c->getId(), 100000.0f);
-        autoSave();
-        adminTopupMsg = "Nạp thành công 100,000 VNĐ!";
-    }
-    if (GuiButton((Rectangle){ modalX + 265, modalY + 180, 105, 38 }, "+ 200,000 đ")) {
-        um.topupCustomerBalance(c->getId(), 200000.0f);
-        autoSave();
-        adminTopupMsg = "Nạp thành công 200,000 VNĐ!";
-    }
-    if (GuiButton((Rectangle){ modalX + 380, modalY + 180, 115, 38 }, "+ 500,000 đ")) {
-        um.topupCustomerBalance(c->getId(), 500000.0f);
-        autoSave();
-        adminTopupMsg = "Nạp thành công 500,000 VNĐ!";
+    const float quickVals[4] = { 50000.0f, 100000.0f, 200000.0f, 500000.0f };
+    const char* quickLabels[4] = { "+ 50.000", "+ 100.000", "+ 200.000", "+ 500.000" };
+    for (int i = 0; i < 4; ++i) {
+        if (UI::Button(Rectangle{ body.x + i * (qW + S(10.0f)), qY, qW, S(40.0f) }, quickLabels[i], UI::BTN_SECONDARY, false, S(15.0f))) {
+            um.topupCustomerBalance(c->getId(), quickVals[i]);
+            autoSave();
+            adminTopupMsg = "Đã nạp thành công " + formatMoney(quickVals[i]) + "!";
+            toast.Show(adminTopupMsg, UI::TOAST_SUCCESS);
+        }
     }
 
-    Rectangle topupBox = { modalX + 35, modalY + 260, 280, 38 };
-    if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
-        Vector2 m = GetMousePosition();
-        activeAdminTopup = CheckCollisionPointRec(m, topupBox);
-    }
+    UI::FieldLabel(body.x, body.y + S(144.0f), "Hoặc nhập số tiền tùy ý (VND)", true);
+    Rectangle topupBox = { body.x, body.y + S(168.0f), body.width - S(155.0f), S(44.0f) };
+    UI::TextBox(topupBox, adminTopupAmount, sizeof(adminTopupAmount), "Nhập số tiền (VD: 100000)...", UI::TB_NUMERIC, false, false, S(16.5f));
 
-    DrawTextUI("Hoặc nhập số tiền tùy ý (VNĐ):", modalX + 35, modalY + 235, 15, DARKGRAY);
-    GuiTextBox(topupBox, adminTopupAmount, 32, activeAdminTopup);
-
-    if (GuiButton((Rectangle){ modalX + 330, modalY + 260, 165, 38 }, "Xác Nhận Nạp")) {
+    if (UI::Button(Rectangle{ body.x + body.width - S(145.0f), body.y + S(168.0f), S(145.0f), S(44.0f) }, "Xác nhận nạp", UI::BTN_SUCCESS, false, S(15.5f))) {
         float val = (float)atof(adminTopupAmount);
-        if (val > 0) {
+        if (val > 0.0f) {
             um.topupCustomerBalance(c->getId(), val);
             autoSave();
-            adminTopupMsg = "Nạp thành công " + formatMoney(val) + "!";
+            adminTopupMsg = "Đã nạp thành công " + formatMoney(val) + "!";
+            toast.Show(adminTopupMsg, UI::TOAST_SUCCESS);
         } else {
-            adminTopupMsg = "Vui lòng nhập số tiền hợp lệ!";
+            adminTopupMsg = "Vui lòng nhập số tiền hợp lệ lớn hơn 0!";
         }
     }
 
     if (!adminTopupMsg.empty()) {
-        DrawTextUI(adminTopupMsg, modalX + 35, modalY + 315, 16, (adminTopupMsg.find("thành công") != string::npos) ? GREEN : RED);
+        bool ok = (adminTopupMsg.find("thành công") != string::npos);
+        Theme::Text(adminTopupMsg, body.x, body.y + S(222.0f), S(15.5f), ok ? SUCCESS : DANGER, BOLD);
     }
 
-    if (GuiButton((Rectangle){ modalX + 180, modalY + 348, 180, 42 }, "Hoàn Tất / Đóng")) {
+    if (UI::Button(Rectangle{ body.x + (body.width - S(170.0f)) / 2.0f, body.y + body.height - S(42.0f), S(170.0f), S(42.0f) },
+                   "Hoàn tất / Đóng", UI::BTN_PRIMARY, false, S(16.0f)) || IsKeyPressed(KEY_ESCAPE)) {
         showTopupModal = false;
         adminTopupMsg = "";
     }
 }
 
 // =====================================================================
-// 5. ADMIN: LICH SU HOA DON TOAN HE THONG (TIM KIEM/LOC, SAP XEP & CUON CHUOT)
+// 5. ADMIN: LICH SU HOA DON TOAN HE THONG
 // =====================================================================
 
 void AppUI::DrawAdminInvoices() {
     DrawAdminSidebar();
+    DrawAdminHeader("Hóa đơn & Thanh toán", "");
 
-    float startX = 265.0f;
-    float contentW = (float)GetScreenWidth() - startX - 30.0f;
+    float startX = S(SIDEBAR_W) + S(26.0f);
+    float contentW = (float)GetScreenWidth() - startX - S(26.0f);
+    float barY = S(HEADER_H) + S(18.0f);
 
-    DrawTextUI("LỊCH SỬ HÓA ĐƠN TOÀN HỆ THỐNG", startX, 25, 28, (Color){ 15, 23, 42, 255 });
+    int smode = sem.getInvoiceSortMode();
+    float btnW = S(114.0f);
+    float sx = startX + contentW - 4.0f * btnW - 3.0f * S(8.0f);
 
-    Rectangle invSearchBox = { startX + 275, 65, 240, 36 };
-    if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
-        Vector2 m = GetMousePosition();
-        activeInvoiceSearch = CheckCollisionPointRec(m, invSearchBox);
+    bool hasInvFilter = (strlen(invoiceSearch) > 0);
+    float clearInvW = hasInvFilter ? S(80.0f) : 0.0f;
+    float invSearchW = sx - startX - S(10.0f) - (hasInvFilter ? (clearInvW + S(8.0f)) : 0.0f);
+    if (invSearchW < S(180.0f)) invSearchW = S(180.0f);
+
+    Rectangle invSearchBox = { startX, barY, invSearchW, S(42.0f) };
+    UI::TextBox(invSearchBox, invoiceSearch, sizeof(invoiceSearch), "Lọc theo mã HĐ, khách hàng hoặc trạm...", UI::TB_NONE, false, false, S(15.5f));
+
+    if (hasInvFilter) {
+        if (UI::Button(Rectangle{ startX + invSearchW + S(8.0f), barY, clearInvW, S(42.0f) }, "Xóa lọc", UI::BTN_SECONDARY, false, S(14.5f))) {
+            memset(invoiceSearch, 0, sizeof(invoiceSearch));
+        }
     }
-    DrawTextUI("Lọc Khách hàng / Trạm / Mã HĐ:", startX, 72, 16, DARKGRAY);
-    GuiTextBox(invSearchBox, invoiceSearch, 128, activeInvoiceSearch);
-    if (GuiButton((Rectangle){ startX + 522, 65, 82, 36 }, "Xóa Lọc")) {
-        memset(invoiceSearch, 0, sizeof(invoiceSearch));
-    }
 
-    // Các nút sắp xếp hóa đơn sử dụng MyVector::sort và toán tử nạp chồng operator< / operator>
-    if (GuiButton((Rectangle){ startX + 612, 65, 95, 36 }, "Tiền Tăng")) {
+    if (UI::SortButton(Rectangle{ sx, barY, btnW, S(42.0f) }, "Tiền tăng", smode == 1 ? 1 : 0)) {
         sem.sortInvoicesByAmount(true);
     }
-    if (GuiButton((Rectangle){ startX + 712, 65, 95, 36 }, "Tiền Giảm")) {
+    if (UI::SortButton(Rectangle{ sx + (btnW + S(8.0f)), barY, btnW, S(42.0f) }, "Tiền giảm", smode == 2 ? -1 : 0)) {
         sem.sortInvoicesByAmount(false);
     }
-    if (GuiButton((Rectangle){ startX + 812, 65, 95, 36 }, "Mới Nhất")) {
+    if (UI::SortButton(Rectangle{ sx + 2.0f * (btnW + S(8.0f)), barY, btnW, S(42.0f) }, "Mới nhất", smode == 4 ? -1 : 0)) {
         sem.sortInvoicesByDate(false);
     }
-    if (GuiButton((Rectangle){ startX + 912, 65, 90, 36 }, "Cũ Nhất")) {
+    if (UI::SortButton(Rectangle{ sx + 3.0f * (btnW + S(8.0f)), barY, btnW, S(42.0f) }, "Cũ nhất", smode == 3 ? 1 : 0)) {
         sem.sortInvoicesByDate(true);
     }
 
-    float tableY = 115.0f;
-    float tableH = (float)GetScreenHeight() - tableY - 25.0f;
-
-    DrawRectangle((int)startX, (int)tableY, (int)contentW, (int)tableH, WHITE);
-    DrawRectangleLines((int)startX, (int)tableY, (int)contentW, (int)tableH, (Color){ 203, 213, 225, 255 });
-
-    DrawRectangle((int)startX, (int)tableY, (int)contentW, 40, (Color){ 241, 245, 249, 255 });
-    DrawTextUI("Mã Hóa Đơn", startX + 15, tableY + 10, 16, (Color){ 71, 85, 105, 255 });
-    DrawTextUI("Khách Hàng", startX + contentW * 0.18f, tableY + 10, 16, (Color){ 71, 85, 105, 255 });
-    DrawTextUI("Trạm Sạc / Tủ Đổi Pin", startX + contentW * 0.38f, tableY + 10, 16, (Color){ 71, 85, 105, 255 });
-    DrawTextUI("Điện Năng", startX + contentW * 0.58f, tableY + 10, 16, (Color){ 71, 85, 105, 255 });
-    DrawTextUI("Tổng Tiền (VNĐ)", startX + contentW * 0.70f, tableY + 10, 16, (Color){ 71, 85, 105, 255 });
-    DrawTextUI("Thời Gian Lập", startX + contentW * 0.85f, tableY + 10, 16, (Color){ 71, 85, 105, 255 });
+    float tableY = barY + S(54.0f);
+    float tableH = (float)GetScreenHeight() - tableY - S(18.0f);
 
     string kw = toLower(invoiceSearch);
-    auto& invs = sem.getInvoices();
+    MyVector<Invoice> invs = sem.getInvoicesForDisplay();
 
-    int matchedCount = 0;
-    for (int i = 0; i < (int)invs.size(); ++i) {
+    struct InvRow {
+        Invoice inv;
+        string custDisplay;
+        string stDisplay;
+        float kwh;
+    };
+    MyVector<InvRow> rows;
+
+    for (size_t i = 0; i < invs.size(); ++i) {
         auto& inv = invs[i];
         Customer* cust = um.getCustomerById(inv.getCustomerId());
         string custDisplay = cust ? (inv.getCustomerId() + " - " + cust->getName()) : inv.getCustomerId();
 
         ChargingSession* ses = sem.getSessionById(inv.getSessionId());
         string stId = ses ? ses->getStationId() : "";
+        string pId = ses ? ses->getPortId() : "";
+        float kwh = ses ? ses->getEnergyKWh() : 0.0f;
         ChargingStation* st = (!stId.empty()) ? sm.getStationById(stId) : nullptr;
         SwapStation* sw = (!stId.empty() && !st) ? sm.getSwapStationById(stId) : nullptr;
         string stName = st ? st->getName() : (sw ? sw->getName() : "");
-        string stDisplay = !stName.empty() ? (stId + " - " + stName) : stId;
+        string stDisplay = !stName.empty() ? (stId + " (" + stName + " - " + pId + ")") : (stId + " " + pId);
 
         if (!kw.empty()) {
             if (toLower(inv.getInvoiceId()).find(kw) == string::npos &&
@@ -1496,54 +1595,42 @@ void AppUI::DrawAdminInvoices() {
                 continue;
             }
         }
-        matchedCount++;
+        InvRow item = { inv, custDisplay, stDisplay, kwh };
+        rows.push_back(item);
     }
 
-    Rectangle viewArea = { startX, tableY + 40.0f, contentW, tableH - 40.0f };
-    DrawVerticalScrollbar(viewArea, matchedCount * 36.0f + 20.0f, scrollAdminInvoices);
+    const UI::TableColumn cols[] = {
+        { "Mã hóa đơn",           1.2f, false },
+        { "Khách hàng",           1.6f, false },
+        { "Trạm sạc / Tủ đổi pin", 2.4f, false },
+        { "Điện năng",            1.0f, true  },
+        { "Tổng tiền (VND)",      1.3f, true  },
+        { "Thời gian lập",        1.4f, true  }
+    };
+    UI::Table tbl(Rectangle{ startX, tableY, contentW, tableH }, cols, 6, S(48.0f));
+    if (smode == 1 || smode == 2) tbl.SetSortIndicator(4, smode == 1 ? 1 : -1);
+    else if (smode == 3 || smode == 4) tbl.SetSortIndicator(5, smode == 3 ? 1 : -1);
 
-    BeginScissorMode((int)viewArea.x, (int)viewArea.y, (int)viewArea.width - 10, (int)viewArea.height);
-    if (matchedCount == 0) {
-        DrawTextUI("Không tìm thấy hóa đơn nào phù hợp trong hệ thống.", startX + contentW * 0.28f, viewArea.y + viewArea.height * 0.40f, 18, (Color){ 148, 163, 184, 255 });
+    tbl.Begin((int)rows.size(), scrollAdminInvoices);
+    if (rows.empty()) {
+        tbl.EmptyMessage("Không tìm thấy hóa đơn nào phù hợp trong hệ thống.");
     } else {
-        float y = viewArea.y + 12.0f - scrollAdminInvoices;
-        for (int i = 0; i < (int)invs.size(); ++i) {
-            auto& inv = invs[i];
-            Customer* cust = um.getCustomerById(inv.getCustomerId());
-            string custDisplay = cust ? (inv.getCustomerId() + " - " + cust->getName()) : inv.getCustomerId();
-
-            ChargingSession* ses = sem.getSessionById(inv.getSessionId());
-            string stId = ses ? ses->getStationId() : "";
-            string pId = ses ? ses->getPortId() : "";
-            float kwh = ses ? ses->getEnergyKWh() : 0.0f;
-            ChargingStation* st = (!stId.empty()) ? sm.getStationById(stId) : nullptr;
-            SwapStation* sw = (!stId.empty() && !st) ? sm.getSwapStationById(stId) : nullptr;
-            string stName = st ? st->getName() : (sw ? sw->getName() : "");
-            string stDisplay = !stName.empty() ? (stId + " (" + stName + " - " + pId + ")") : (stId + " " + pId);
-
-            if (!kw.empty()) {
-                if (toLower(inv.getInvoiceId()).find(kw) == string::npos &&
-                    toLower(custDisplay).find(kw) == string::npos &&
-                    toLower(stDisplay).find(kw) == string::npos) {
-                    continue;
-                }
-            }
-
-            DrawTextUI(inv.getInvoiceId(), startX + 15, y, 15, (Color){ 15, 23, 42, 255 });
-            DrawTextUI(custDisplay, startX + contentW * 0.18f, y, 15, (Color){ 15, 23, 42, 255 });
-            DrawTextUI(stDisplay, startX + contentW * 0.38f, y, 15, (Color){ 71, 85, 105, 255 });
-            DrawTextUI(TextFormat("%.2f kWh", kwh), startX + contentW * 0.58f, y, 15, (Color){ 126, 34, 206, 255 });
-            DrawTextUI(formatMoney(inv.getTotalAmount()), startX + contentW * 0.70f, y, 15, (Color){ 22, 163, 74, 255 });
-            DrawTextUI(formatTime(inv.getDate()), startX + contentW * 0.85f, y, 15, (Color){ 100, 116, 139, 255 });
-
-            y += 36.0f;
+        for (int r = 0; r < (int)rows.size(); ++r) {
+            if (!tbl.IsRowVisible(r)) continue;
+            auto& item = rows[(size_t)r];
+            tbl.Cell(r, 0, item.inv.getInvoiceId(), PRIMARY, BOLD);
+            tbl.Cell(r, 1, item.custDisplay, TEXT, REGULAR);
+            tbl.Cell(r, 2, item.stDisplay, TEXT_SECONDARY, REGULAR);
+            tbl.Cell(r, 3, TextFormat("%.2f kWh", item.kwh), VIOLET_ACCENT, BOLD);
+            tbl.Cell(r, 4, formatMoney(item.inv.getTotalAmount()), SUCCESS, BOLD);
+            tbl.Cell(r, 5, formatTime(item.inv.getDate()), TEXT_SECONDARY, REGULAR);
         }
     }
-    EndScissorMode();
+    tbl.End();
 }
 
 // =====================================================================
-// 6. GIAO DIEN MENU KHACH HANG (TRAM SAC & TU DOI PIN XE MAY)
+// 6. GIAO DIEN KHACH HANG (SIDEBAR DONG BO + CAC TAB CHUC NANG)
 // =====================================================================
 
 void AppUI::DrawCustomerMenu() {
@@ -1552,160 +1639,222 @@ void AppUI::DrawCustomerMenu() {
 
     float screenW = (float)GetScreenWidth();
     float screenH = (float)GetScreenHeight();
+    float sideW = S(SIDEBAR_W);
+    float headerH = S(HEADER_H);
 
-    DrawRectangle(0, 0, (int)screenW, 80, (Color){ 30, 58, 138, 255 });
-    DrawRectangle(0, 77, (int)screenW, 3, (Color){ 234, 179, 8, 255 });
+    // --- Sidebar Khach hang (dong bo phong cach voi Admin) ---
+    DrawRectangle(0, 0, (int)sideW, (int)screenH, SIDEBAR);
+    Theme::Text("EVC BÁCH KHOA", S(22.0f), S(24.0f), S(20.0f), WHITE, BOLD);
+    Theme::Text("Cổng dịch vụ Khách hàng", S(22.0f), S(50.0f), S(13.0f), Color{ 120, 138, 165, 255 }, REGULAR);
+    DrawRectangle((int)S(18.0f), (int)S(82.0f), (int)(sideW - S(36.0f)), 1, Color{ 30, 41, 59, 255 });
 
-    DrawTextUI("EVC CHARGING", 30, 26, 26, (Color){ 56, 189, 248, 255 });
+    float navY = S(100.0f);
+    float navH = S(44.0f);
+    float navGap = S(8.0f);
+    float padX = S(16.0f);
 
-    DrawTextUI(TextFormat("%s  |  [%s] %s (%s)  |  Pin: %.0f%% (%.1f kWh)",
-               c->getName().c_str(), c->getVehicleTypeName().c_str(), c->getCarModel().c_str(),
-               c->getLicensePlate().c_str(), c->getBatteryPercent(), c->getBatteryCapacity()),
-               225, 28, 16, WHITE);
-
-    float balBoxW = 240.0f;
-    float balBoxX = screenW - balBoxW - 140.0f;
-    DrawRectangleRounded((Rectangle){ balBoxX, 18, balBoxW, 44 }, 0.2f, 4, (Color){ 22, 101, 52, 255 });
-    DrawTextUI(TextFormat("Số dư: %s", formatMoney(c->getBalance()).c_str()), balBoxX + 15, 28, 17, (Color){ 187, 247, 208, 255 });
-
-    float logoutBtnW = 110.0f;
-    float logoutBtnX = screenW - logoutBtnW - 20.0f;
-    if (GuiButton((Rectangle){ logoutBtnX, 18, logoutBtnW, 44 }, "Đăng Xuất")) {
-        um.logout();
-        currentState = STATE_LOGIN;
-        memset(loginUsername, 0, sizeof(loginUsername));
-        memset(loginPassword, 0, sizeof(loginPassword));
-        loginUsernameActive = false;
-        loginPasswordActive = false;
-        autoSave();
-        return;
-    }
-
-    DrawRectangle(0, 80, (int)screenW, 50, (Color){ 241, 245, 249, 255 });
-    if (GuiButton((Rectangle){ 30, 86, 280, 38 }, customerTab == 0 ? "[ TRẠM SẠC & TỦ ĐỔI PIN ]" : "Trạm Sạc & Tủ Đổi Pin")) {
+    if (UI::NavItem(Rectangle{ padX, navY, sideW - 2.0f * padX, navH }, "Trạm sạc & Đổi pin", customerTab == 0)) {
         customerTab = 0;
         customerErrorMsg = "";
         customerSuccessMsg = "";
     }
-    if (GuiButton((Rectangle){ 325, 86, 260, 38 }, customerTab == 1 ? "[ LỊCH SỬ HÓA ĐƠN ]" : "Lịch Sử Hóa Đơn")) {
+    navY += navH + navGap;
+
+    if (UI::NavItem(Rectangle{ padX, navY, sideW - 2.0f * padX, navH }, "Lịch sử hóa đơn", customerTab == 1)) {
         customerTab = 1;
         customerErrorMsg = "";
         customerSuccessMsg = "";
     }
-    if (GuiButton((Rectangle){ 600, 86, 280, 38 }, customerTab == 2 ? "[ TÀI KHOẢN & XE CỦA TÔI ]" : "Tài Khoản & Xe Của Tôi")) {
+    navY += navH + navGap;
+
+    if (UI::NavItem(Rectangle{ padX, navY, sideW - 2.0f * padX, navH }, "Tài khoản & Xe", customerTab == 2)) {
         customerTab = 2;
         customerErrorMsg = "";
         customerSuccessMsg = "";
         loadCustomerProfileFields(c);
     }
 
+    // --- Header Khach hang ---
+    float startX = sideW;
+    float headerW = screenW - startX;
+    DrawRectangle((int)startX, 0, (int)headerW, (int)headerH, SURFACE);
+    DrawRectangle((int)startX, (int)headerH - 1, (int)headerW, 1, BORDER_SOFT);
+
+    const char* tabTitles[3] = { "Trạm sạc & Tủ đổi pin", "Lịch sử hóa đơn của tôi", "Tài khoản & Phương tiện" };
+    Theme::Text(tabTitles[customerTab], startX + S(28.0f), (headerH - S(23.0f)) / 2.0f - 1.0f, S(23.0f), TEXT, BOLD);
+
+    float rightEdge = screenW - S(28.0f);
+    float btnW = S(112.0f);
+    float btnH = S(38.0f);
+    Rectangle logoutBtn = { rightEdge - btnW, (headerH - btnH) / 2.0f, btnW, btnH };
+    if (UI::Button(logoutBtn, "Đăng xuất", UI::BTN_SECONDARY, false, S(15.5f))) {
+        AskConfirm(CONFIRM_LOGOUT, "Xác nhận đăng xuất",
+                   "Bạn có chắc chắn muốn đăng xuất khỏi tài khoản Khách hàng không?",
+                   "Đăng xuất");
+    }
+
+    string roleStr = c->getVehicleTypeName();
+    float badgeFs = S(13.5f);
+    float badgeW = UI::BadgeWidth(roleStr, badgeFs);
+    float badgeH = badgeFs + S(10.0f);
+    float badgeX = logoutBtn.x - badgeW - S(14.0f);
+    bool isMoto = (c->getVehicleType() == VEHICLE_MOTORBIKE);
+    UI::Badge(badgeX, (headerH - badgeH) / 2.0f, roleStr, isMoto ? VIOLET_ACCENT : PRIMARY, isMoto ? VIOLET_SOFT : PRIMARY_SOFT, badgeFs);
+
+    Theme::TextRightAligned(c->getName(), badgeX - S(12.0f), (headerH - S(16.5f)) / 2.0f - 1.0f, S(16.5f), TEXT, BOLD);
+
+    // --- Khu vuc noi dung chinh ---
+    float contentX = sideW + S(26.0f);
+    float contentW = screenW - contentX - S(26.0f);
+    float contentTopY = headerH + S(20.0f);
+
+    // 3 Card Thong tin nhanh cua Khach hang (Phuong tien, Muc pin, So du vi)
+    float sGap = S(18.0f);
+    float sCardW = (contentW - 2.0f * sGap) / 3.0f;
+    float sCardH = S(92.0f);
+
+    Rectangle cCard1 = { contentX, contentTopY, sCardW, sCardH };
+    Theme::AccentCard(cCard1, PRIMARY, 12.0f);
+    Theme::Text("Phương tiện đăng ký", cCard1.x + S(20.0f), cCard1.y + S(16.0f), S(14.5f), TEXT_SECONDARY, REGULAR);
+    Theme::Text(Theme::TextFit(c->getCarModel() + " (" + c->getLicensePlate() + ")", sCardW - S(30.0f), S(21.0f), BOLD),
+                cCard1.x + S(20.0f), cCard1.y + S(44.0f), S(21.0f), TEXT, BOLD);
+
+    Rectangle cCard2 = { contentX + sCardW + sGap, contentTopY, sCardW, sCardH };
+    Theme::AccentCard(cCard2, c->getBatteryPercent() >= 25.0f ? SUCCESS : WARNING, 12.0f);
+    Theme::Text("Mức pin hiện tại", cCard2.x + S(20.0f), cCard2.y + S(16.0f), S(14.5f), TEXT_SECONDARY, REGULAR);
+    Theme::Text(TextFormat("%.0f%%  (%.1f kWh)", c->getBatteryPercent(), c->getBatteryCapacity()),
+                cCard2.x + S(20.0f), cCard2.y + S(44.0f), S(22.0f), TEXT, BOLD);
+
+    Rectangle cCard3 = { contentX + 2.0f * (sCardW + sGap), contentTopY, sCardW, sCardH };
+    Theme::AccentCard(cCard3, WARNING, 12.0f);
+    Theme::Text("Số dư ví điện tử", cCard3.x + S(20.0f), cCard3.y + S(16.0f), S(14.5f), TEXT_SECONDARY, REGULAR);
+    Theme::Text(formatMoney(c->getBalance()), cCard3.x + S(20.0f), cCard3.y + S(44.0f), S(22.0f), SUCCESS, BOLD);
+
+    contentTopY += sCardH + S(18.0f);
+
     if (!customerErrorMsg.empty()) {
-        DrawRectangle(30, 138, (int)screenW - 60, 34, (Color){ 254, 226, 226, 255 });
-        DrawTextUI(customerErrorMsg, 45, 145, 16, RED);
+        Rectangle banner = { contentX, contentTopY, contentW, S(40.0f) };
+        Theme::RoundRect(banner, S(8.0f), DANGER_SOFT);
+        Theme::RoundRectLines(banner, S(8.0f), 1.2f, DANGER);
+        Theme::Text(customerErrorMsg, contentX + S(16.0f), contentTopY + S(11.0f), S(15.5f), DANGER, BOLD);
+        contentTopY += S(50.0f);
     } else if (!customerSuccessMsg.empty()) {
-        DrawRectangle(30, 138, (int)screenW - 60, 34, (Color){ 220, 252, 231, 255 });
-        DrawTextUI(customerSuccessMsg, 45, 145, 16, (Color){ 21, 128, 61, 255 });
+        Rectangle banner = { contentX, contentTopY, contentW, S(40.0f) };
+        Theme::RoundRect(banner, S(8.0f), SUCCESS_SOFT);
+        Theme::RoundRectLines(banner, S(8.0f), 1.2f, SUCCESS);
+        Theme::Text(customerSuccessMsg, contentX + S(16.0f), contentTopY + S(11.0f), S(15.5f), SUCCESS, BOLD);
+        contentTopY += S(50.0f);
     }
 
     // -------------------------------------------------------------
-    // TAB 0: TRA CỨU TRẠM SẠC ĐIỆN & TỦ ĐỔI PIN XE MÁY (CÓ CUỘN CHUỘT)
+    // TAB 0: TRA CUU TRAM SAC DIEN & TU DOI PIN XE MAY
     // -------------------------------------------------------------
     if (customerTab == 0) {
-        float topY = (customerErrorMsg.empty() && customerSuccessMsg.empty()) ? 148.0f : 182.0f;
-        float fullBoxW = screenW - 60.0f;
+        float listH = screenH - contentTopY - S(18.0f);
+        Rectangle viewArea = { contentX, contentTopY, contentW, listH };
 
-        float listStartY = topY;
-        float listH = screenH - listStartY - 20.0f;
-        Rectangle viewArea = { 30.0f, listStartY, fullBoxW, listH };
-
-        float totalContentH = 40.0f;
+        float totalContentH = S(36.0f);
         for (auto& st : sm.getStations()) {
-            totalContentH += 48.0f;
-            if (st.getPorts().empty()) totalContentH += 32.0f;
-            else totalContentH += (float)st.getPorts().size() * 48.0f;
-            totalContentH += 12.0f;
+            totalContentH += S(52.0f);
+            if (st.getPorts().empty()) totalContentH += S(40.0f);
+            else totalContentH += (float)st.getPorts().size() * S(48.0f);
+            totalContentH += S(12.0f);
         }
-        totalContentH += 45.0f + (float)sm.getSwapStations().size() * 52.0f + 20.0f;
+        totalContentH += S(46.0f) + (float)sm.getSwapStations().size() * S(56.0f) + S(20.0f);
 
-        DrawVerticalScrollbar(viewArea, totalContentH, scrollCustomerStations);
-        float boxW = fullBoxW - 14.0f;
+        UI::ScrollArea(viewArea, totalContentH, scrollCustomerStations);
+        float boxW = contentW - S(14.0f);
 
-        BeginScissorMode((int)viewArea.x, (int)viewArea.y, (int)viewArea.width, (int)viewArea.height);
-        float y = listStartY - scrollCustomerStations;
+        UI::BeginClip(Rectangle{ viewArea.x, viewArea.y, viewArea.width - S(10.0f), viewArea.height });
+        float y = contentTopY - scrollCustomerStations;
 
-        DrawTextUI("I. HỆ THỐNG TRẠM SẠC ĐIỆN (PHỤC VỤ Ô TÔ ĐIỆN & XE MÁY ĐIỆN):", 30, y, 18, (Color){ 30, 58, 138, 255 });
-        y += 30.0f;
+        Theme::Text("I. Hệ thống trạm sạc điện (Phục vụ Ô tô điện & Xe máy điện)", contentX, y + S(4.0f), S(18.0f), PRIMARY, BOLD);
+        y += S(32.0f);
 
         for (auto& st : sm.getStations()) {
-            DrawRectangleRounded((Rectangle){ 30, y, boxW, 42 }, 0.05f, 4, (Color){ 226, 232, 240, 255 });
-            DrawRectangleRoundedLines((Rectangle){ 30, y, boxW, 42 }, 0.05f, 4, (Color){ 203, 213, 225, 255 });
+            Rectangle stCard = { contentX, y, boxW, S(46.0f) };
+            Theme::AccentCard(stCard, PRIMARY, 10.0f);
 
-            float stKWh = sem.getStationTotalKWh(st.getStationId());
-            DrawTextUI(TextFormat("Trạm: %s  –  Địa chỉ: %s", st.getName().c_str(), st.getAddress().c_str()), 45, y + 10, 17, (Color){ 15, 23, 42, 255 });
-            DrawTextUI(TextFormat("Đồng hồ điện: %.2f kWh", stKWh), 30.0f + boxW - 230.0f, y + 11, 15, (Color){ 126, 34, 206, 255 });
-            y += 48.0f;
+            float stKWh = fmaxf(st.getTotalKWh(), sem.getStationTotalKWh(st.getStationId()));
+            Theme::Text(TextFormat("[%s] %s  –  Địa chỉ: %s", st.getStationId().c_str(), st.getName().c_str(), st.getAddress().c_str()),
+                        contentX + S(18.0f), y + S(13.0f), S(16.5f), TEXT, BOLD);
+            Theme::TextRightAligned(TextFormat("Đồng hồ điện: %.2f kWh", stKWh), contentX + boxW - S(18.0f), y + S(14.0f), S(15.0f), VIOLET_ACCENT, BOLD);
+            y += S(52.0f);
 
             if (st.getPorts().empty()) {
-                DrawTextUI("  (Trạm hiện chưa có cổng sạc nào)", 55, y + 5, 15, DARKGRAY);
-                y += 32.0f;
+                Theme::Text("  (Trạm hiện chưa có cổng sạc nào)", contentX + S(24.0f), y + S(10.0f), S(15.0f), TEXT_MUTED, REGULAR);
+                y += S(40.0f);
             } else {
                 for (auto& p : st.getPorts()) {
-                    float portBoxW = boxW - 20.0f;
-                    DrawRectangleRounded((Rectangle){ 50, y, portBoxW, 42 }, 0.05f, 4, WHITE);
-                    DrawRectangleRoundedLines((Rectangle){ 50, y, portBoxW, 42 }, 0.05f, 4, (Color){ 241, 245, 249, 255 });
+                    float portBoxW = boxW - S(22.0f);
+                    Rectangle pRect = { contentX + S(22.0f), y, portBoxW, S(42.0f) };
+                    Theme::AccentCard(pRect, portStatusColor(p.getStatus()), 8.0f);
 
-                    string typeStr = (p.getType() == AC_STANDARD) ? "AC Standard" : ((p.getType() == DC_FAST) ? "DC Fast" : "DC Supercharge");
-                    string stStr = (p.getStatus() == AVAILABLE) ? "TRỐNG (Khả dụng)" : ((p.getStatus() == OCCUPIED) ? "ĐANG SẠC" : "BẢO TRÌ (Maintenance)");
-                    Color stColor = (p.getStatus() == AVAILABLE) ? (Color){ 22, 163, 74, 255 } : ((p.getStatus() == OCCUPIED) ? (Color){ 217, 119, 6, 255 } : (Color){ 220, 38, 38, 255 });
+                    string typeStr = (p.getType() == AC_STANDARD) ? "AC Standard" : ((p.getType() == DC_FAST) ? "DC Fast" : "Supercharge");
+                    Theme::Text(TextFormat("Trụ %s  •  %s (%.1f kW)", p.getPortId().c_str(), typeStr.c_str(), p.getPowerKW()),
+                                pRect.x + S(18.0f), y + S(12.0f), S(16.0f), TEXT, BOLD);
+                    Theme::Text(TextFormat("Đơn giá: %s/kWh", formatMoney(p.getPricePerKWh()).c_str()),
+                                pRect.x + S(255.0f), y + S(12.0f), S(15.5f), TEXT_SECONDARY, REGULAR);
 
-                    DrawTextUI(TextFormat("Trụ %s: %s (%.0f kW)  –  Đơn giá: %.0f đ/kWh", p.getPortId().c_str(), typeStr.c_str(), p.getPowerKW(), p.getPricePerKWh()), 65, y + 11, 16, (Color){ 15, 23, 42, 255 });
-                    DrawTextUI(stStr, 50.0f + portBoxW * 0.55f, y + 11, 16, stColor);
+                    float chargeBtnW = S(148.0f);
+                    string stText = (p.getStatus() == AVAILABLE) ? "Trống" : ((p.getStatus() == OCCUPIED) ? "Đang sạc" : "Bảo trì");
+                    float stBadgeW = UI::BadgeWidth(stText, S(13.5f));
+                    drawPortStatusBadge(pRect.x + portBoxW - chargeBtnW - S(26.0f) - stBadgeW, y + S(9.0f), p.getStatus());
 
                     if (p.getStatus() == AVAILABLE) {
-                        float chargeBtnW = 180.0f;
-                        if (GuiButton((Rectangle){ 50.0f + portBoxW - chargeBtnW - 15.0f, y + 5, chargeBtnW, 32 }, "BẮT ĐẦU SẠC")) {
+                        if (UI::Button(Rectangle{ pRect.x + portBoxW - chargeBtnW - S(12.0f), y + S(5.0f), chargeBtnW, S(32.0f) },
+                                       "Bắt đầu sạc", UI::BTN_PRIMARY, false, S(14.5f))) {
                             if (c->getBatteryPercent() >= 99.9f) {
-                                customerErrorMsg = "Pin xe của bạn đã đầy 100%! Bạn có thể điều chỉnh % pin hiện tại trong mục 'Tài Khoản & Xe Của Tôi'.";
+                                customerErrorMsg = "Pin xe của bạn đã đầy 100%! Bạn có thể điều chỉnh % pin trong mục 'Tài khoản & Xe'.";
+                                toast.Show(customerErrorMsg, UI::TOAST_ERROR);
                             } else if (c->getBalance() < 10000.0f) {
-                                customerErrorMsg = "Số dư tài khoản không đủ (Tối thiểu 10.000 VNĐ để bắt đầu sạc)! Vui lòng liên hệ Quản trị viên để nạp tiền.";
-                            } else {
-                                if (sem.startSession(c->getId(), st.getStationId(), p.getPortId(), sm, um)) {
-                                    customerErrorMsg = "";
-                                    customerSuccessMsg = "";
-                                    autoSave();
-                                    EndScissorMode();
-                                    currentState = STATE_CUSTOMER_CHARGING;
-                                    return;
-                                }
+                                customerErrorMsg = "Số dư tài khoản không đủ (Tối thiểu 10.000 VND)! Vui lòng liên hệ Quản trị viên để nạp tiền.";
+                                toast.Show(customerErrorMsg, UI::TOAST_ERROR);
+                            } else if (sem.startSession(c->getId(), st.getStationId(), p.getPortId(), sm, um)) {
+                                customerErrorMsg = "";
+                                customerSuccessMsg = "";
+                                autoSave();
+                                UI::EndClip();
+                                currentState = STATE_CUSTOMER_CHARGING;
+                                return;
                             }
                         }
                     } else if (p.getStatus() == OCCUPIED) {
-                        DrawTextUI("(Đang có xe sạc)", 50.0f + portBoxW - 190.0f, y + 11, 15, (Color){ 217, 119, 6, 255 });
+                        Theme::TextRightAligned("Đang có xe sạc", pRect.x + portBoxW - S(16.0f), y + S(12.0f), S(15.0f), DANGER, BOLD);
                     } else {
-                        DrawTextUI("(Tạm ngưng bảo trì)", 50.0f + portBoxW - 190.0f, y + 11, 15, (Color){ 220, 38, 38, 255 });
+                        Theme::TextRightAligned("Tạm ngưng bảo trì", pRect.x + portBoxW - S(16.0f), y + S(12.0f), S(15.0f), WARNING, BOLD);
                     }
-
-                    y += 48.0f;
+                    y += S(48.0f);
                 }
             }
-            y += 12.0f;
+            y += S(12.0f);
         }
 
-        y += 8.0f;
-        DrawTextUI("II. HỆ THỐNG TỦ ĐỔI PIN NHANH (CHỈ DÀNH CHO XE MÁY ĐIỆN):", 30, y, 18, (Color){ 107, 33, 168, 255 });
-        y += 30.0f;
+        y += S(6.0f);
+        Theme::Text("II. Hệ thống tủ đổi pin nhanh (Chỉ dành cho Xe máy điện)", contentX, y + S(4.0f), S(18.0f), VIOLET_ACCENT, BOLD);
+        y += S(32.0f);
 
         for (auto& sw : sm.getSwapStations()) {
-            DrawRectangleRounded((Rectangle){ 30, y, boxW, 44 }, 0.05f, 4, (Color){ 243, 232, 255, 255 });
-            DrawRectangleRoundedLines((Rectangle){ 30, y, boxW, 44 }, 0.05f, 4, (Color){ 216, 180, 254, 255 });
+            int availBat = sw.getAvailableBatteries();
+            Rectangle swCard = { contentX, y, boxW, S(50.0f) };
+            Theme::AccentCard(swCard, availBat > 0 ? SUCCESS : DANGER, 10.0f);
 
-            DrawTextUI(TextFormat("Tủ đổi pin: %s  –  Địa chỉ: %s", sw.getName().c_str(), sw.getAddress().c_str()), 45, y + 11, 16, (Color){ 15, 23, 42, 255 });
-            DrawTextUI(TextFormat("Pin đầy sẵn sàng: %d/%d  |  Phí đổi: %s/lần",
-                       sw.getAvailableBatteries(), sw.getTotalSlots(), formatMoney(sw.getSwapFee()).c_str()),
-                       30.0f + boxW * 0.48f, y + 12, 15, (Color){ 107, 33, 168, 255 });
+            float swapBtnW = S(148.0f);
+            string batStr = TextFormat("Pin sẵn sàng: %d/%d", availBat, sw.getTotalSlots());
+            float batBadgeW = UI::BadgeWidth(batStr, S(13.5f));
+            float batBadgeX = contentX + boxW - swapBtnW - S(26.0f) - batBadgeW;
 
-            float swapBtnW = 180.0f;
-            if (GuiButton((Rectangle){ 30.0f + boxW - swapBtnW - 15.0f, y + 6, swapBtnW, 32 }, "ĐỔI PIN NGAY")) {
+            Theme::Text(Theme::TextFit(TextFormat("[%s] %s  –  %s", sw.getStationId().c_str(), sw.getName().c_str(), sw.getAddress().c_str()),
+                                       batBadgeX - (contentX + S(28.0f)), S(16.5f), BOLD),
+                        contentX + S(18.0f), y + S(8.0f), S(16.5f), TEXT, BOLD);
+            Theme::Text(TextFormat("Phí đổi pin: %s / lần", formatMoney(sw.getSwapFee()).c_str()),
+                        contentX + S(18.0f), y + S(28.0f), S(14.5f), TEXT_SECONDARY, REGULAR);
+
+            UI::Badge(batBadgeX, y + S(13.0f), batStr,
+                      availBat > 0 ? SUCCESS : DANGER, availBat > 0 ? SUCCESS_SOFT : DANGER_SOFT, S(13.5f));
+
+            if (UI::Button(Rectangle{ contentX + boxW - swapBtnW - S(12.0f), y + S(8.0f), swapBtnW, S(34.0f) },
+                           "Đổi pin ngay", UI::BTN_ACCENT, availBat <= 0, S(14.5f))) {
                 string swapMsg;
                 float swKWh = 0.0f, swCost = 0.0f;
                 if (sem.swapBattery(c->getId(), sw.getStationId(), sm, um, swapMsg, swKWh, swCost)) {
@@ -1720,158 +1869,173 @@ void AppUI::DrawCustomerMenu() {
                     receiptStopReason = swapMsg;
                     customerErrorMsg = "";
                     autoSave();
-                    EndScissorMode();
+                    toast.Show("Đổi pin xe máy điện thành công!", UI::TOAST_SUCCESS);
+                    UI::EndClip();
                     currentState = STATE_CUSTOMER_RECEIPT;
                     return;
                 } else {
                     customerSuccessMsg = "";
                     customerErrorMsg = swapMsg;
+                    toast.Show(swapMsg, UI::TOAST_ERROR);
                 }
             }
-            y += 52.0f;
+            y += S(56.0f);
         }
 
-        EndScissorMode();
+        UI::EndClip();
     }
 
     // -------------------------------------------------------------
-    // TAB 1: LỊCH SỬ HÓA ĐƠN CỦA KHÁCH HÀNG (CÓ CUỘN CHUỘT)
+    // TAB 1: LICH SU HOA DON CUA KHACH HANG
     // -------------------------------------------------------------
     else if (customerTab == 1) {
-        float tableW = screenW - 60.0f;
-        float tableH = screenH - 190.0f;
+        float tableH = screenH - contentTopY - S(18.0f);
 
-        DrawRectangle(30, 150, (int)tableW, (int)tableH, WHITE);
-        DrawRectangleLines(30, 150, (int)tableW, (int)tableH, (Color){ 203, 213, 225, 255 });
+        MyVector<Invoice> myInvs = sem.getInvoicesByCustomer(c->getId());
+        Invoice* latestInv = sem.getLastInvoice(c->getId());
 
-        DrawTextUI("LỊCH SỬ CÁC HÓA ĐƠN SẠC & ĐỔI PIN CỦA BẠN", 50, 168, 22, (Color){ 30, 41, 59, 255 });
+        const UI::TableColumn cols[] = {
+            { "Mã hóa đơn",        1.3f, false },
+            { "Mã phiên",          1.3f, false },
+            { "Điểm dịch vụ",      2.2f, false },
+            { "Điện năng",         1.0f, true  },
+            { "Số tiền thanh toán",1.4f, true  },
+            { "Thời gian lập",     1.5f, true  }
+        };
+        UI::Table tbl(Rectangle{ contentX, contentTopY, contentW, tableH }, cols, 6, S(48.0f));
+        tbl.SetSortIndicator(5, -1);
+        tbl.Begin((int)myInvs.size(), scrollCustomerInvoices);
 
-        DrawRectangle(45, 210, (int)tableW - 30, 40, (Color){ 241, 245, 249, 255 });
-        DrawTextUI("Mã Hóa Đơn", 65, 220, 16, (Color){ 71, 85, 105, 255 });
-        DrawTextUI("Mã Phiên", 45.0f + tableW * 0.25f, 220, 16, (Color){ 71, 85, 105, 255 });
-        DrawTextUI("Trạm & Điện Năng", 45.0f + tableW * 0.45f, 220, 16, (Color){ 71, 85, 105, 255 });
-        DrawTextUI("Số Tiền Thanh Toán", 45.0f + tableW * 0.66f, 220, 16, (Color){ 71, 85, 105, 255 });
-        DrawTextUI("Thời Gian Lập", 45.0f + tableW * 0.83f, 220, 16, (Color){ 71, 85, 105, 255 });
-
-        auto myInvs = sem.getInvoicesByCustomer(c->getId());
-        Rectangle viewArea = { 45.0f, 250.0f, tableW - 30.0f, tableH - 110.0f };
-        DrawVerticalScrollbar(viewArea, (float)myInvs.size() * 38.0f + 20.0f, scrollCustomerInvoices);
-
-        BeginScissorMode((int)viewArea.x, (int)viewArea.y, (int)viewArea.width - 10, (int)viewArea.height);
         if (myInvs.empty()) {
-            DrawTextUI("Bạn chưa có hóa đơn nào trong hệ thống.", tableW * 0.35f, 350, 18, (Color){ 148, 163, 184, 255 });
+            tbl.EmptyMessage("Bạn chưa có hóa đơn nào trong hệ thống.");
         } else {
-            float y = viewArea.y + 12.0f - scrollCustomerInvoices;
-            for (int i = (int)myInvs.size() - 1; i >= 0; --i) {
-                auto& inv = myInvs[i];
+            int n = (int)myInvs.size();
+            for (int r = 0; r < n; ++r) {
+                if (!tbl.IsRowVisible(r)) continue;
+                auto& inv = myInvs[(size_t)(n - 1 - r)];
                 ChargingSession* ses = sem.getSessionById(inv.getSessionId());
-                string stInfo = ses ? TextFormat("%s - %s (%.2f kWh)", ses->getStationId().c_str(), ses->getPortId().c_str(), ses->getEnergyKWh()) : "--";
+                string stId = ses ? ses->getStationId() : "";
+                string pId = ses ? ses->getPortId() : "";
+                float kwh = ses ? ses->getEnergyKWh() : 0.0f;
+                ChargingStation* st = (!stId.empty()) ? sm.getStationById(stId) : nullptr;
+                SwapStation* sw = (!stId.empty() && !st) ? sm.getSwapStationById(stId) : nullptr;
+                string stName = st ? st->getName() : (sw ? sw->getName() : stId);
+                string stInfo = !stName.empty() ? (stName + " (" + pId + ")") : "--";
 
-                DrawTextUI(inv.getInvoiceId(), 65, y, 16, (Color){ 15, 23, 42, 255 });
-                DrawTextUI(inv.getSessionId(), 45.0f + tableW * 0.25f, y, 16, (Color){ 100, 116, 139, 255 });
-                DrawTextUI(stInfo, 45.0f + tableW * 0.45f, y, 16, (Color){ 126, 34, 206, 255 });
-                DrawTextUI(formatMoney(inv.getTotalAmount()), 45.0f + tableW * 0.66f, y, 16, (Color){ 22, 163, 74, 255 });
-                DrawTextUI(formatTime(inv.getDate()), 45.0f + tableW * 0.83f, y, 16, (Color){ 100, 116, 139, 255 });
-                y += 38.0f;
+                string invLabel = inv.getInvoiceId();
+                if (latestInv && latestInv->getInvoiceId() == inv.getInvoiceId()) {
+                    invLabel += " (Mới nhất)";
+                }
+
+                tbl.Cell(r, 0, invLabel, PRIMARY, BOLD);
+                tbl.Cell(r, 1, inv.getSessionId(), TEXT_SECONDARY, REGULAR);
+                tbl.Cell(r, 2, stInfo, TEXT, REGULAR);
+                tbl.Cell(r, 3, TextFormat("%.2f kWh", kwh), VIOLET_ACCENT, BOLD);
+                tbl.Cell(r, 4, formatMoney(inv.getTotalAmount()), SUCCESS, BOLD);
+                tbl.Cell(r, 5, formatTime(inv.getDate()), TEXT_SECONDARY, REGULAR);
             }
         }
-        EndScissorMode();
+        tbl.End();
     }
 
     // -------------------------------------------------------------
-    // TAB 2: KHÁCH HÀNG TỰ ĐỔI MẬT KHẨU & CẬP NHẬT THÔNG TIN XE
+    // TAB 2: CAP NHAT THONG TIN XE & DOI MAT KHAU
     // -------------------------------------------------------------
     else if (customerTab == 2) {
-        float startY = (customerErrorMsg.empty() && customerSuccessMsg.empty()) ? 155.0f : 190.0f;
-        float colW = (screenW - 90.0f) / 2.0f;
-        float boxH = 430.0f;
+        float colW = (contentW - S(20.0f)) / 2.0f;
+        float boxH = fminf(S(440.0f), screenH - contentTopY - S(18.0f));
 
-        Rectangle card1 = { 30, startY, colW, boxH };
-        DrawRectangleRounded(card1, 0.04f, 4, WHITE);
-        DrawRectangleRoundedLines(card1, 0.04f, 4, (Color){ 203, 213, 225, 255 });
-        DrawTextUI("CẬP NHẬT THÔNG TIN CÁ NHÂN & PHƯƠNG TIỆN", 55, startY + 20, 20, (Color){ 30, 58, 138, 255 });
+        Rectangle card1 = { contentX, contentTopY, colW, boxH };
+        Theme::AccentCard(card1, PRIMARY, 12.0f);
+        Theme::Text("CẬP NHẬT THÔNG TIN & PHƯƠNG TIỆN", card1.x + S(24.0f), card1.y + S(18.0f), S(18.0f), PRIMARY, BOLD);
 
-        Rectangle bName = { 215, startY + 62, colW - 215, 35 };
-        Rectangle bPhone = { 215, startY + 110, colW - 215, 35 };
-        Rectangle bPlate = { 215, startY + 158, colW - 215, 35 };
-        Rectangle bCar = { 215, startY + 206, colW - 215, 35 };
-        Rectangle bBat = { 215, startY + 254, 110, 35 };
-        Rectangle bPct = { 460, startY + 254, 100, 35 };
+        float lx = card1.x + S(24.0f);
+        float rx = card1.x + S(195.0f);
+        float iw = card1.width - S(218.0f);
+        float fy = card1.y + S(58.0f);
+        float rowStep = S(48.0f);
 
-        float col2X = 60.0f + colW;
-        Rectangle card2 = { col2X, startY, colW, boxH };
-        DrawRectangleRounded(card2, 0.04f, 4, WHITE);
-        DrawRectangleRoundedLines(card2, 0.04f, 4, (Color){ 203, 213, 225, 255 });
-        DrawTextUI("ĐỔI MẬT KHẨU ĐĂNG NHẬP", col2X + 25, startY + 20, 20, (Color){ 30, 58, 138, 255 });
+        Theme::Text("Họ và tên *", lx, fy + S(10.0f), S(15.5f), TEXT_SECONDARY, BOLD);
+        UI::TextBox(Rectangle{ rx, fy, iw, S(38.0f) }, custProfileName, 64, "Nhập họ và tên...", UI::TB_NONE, false, !errProfileName.empty(), S(15.5f));
+        fy += rowStep;
 
-        Rectangle bOldPass = { col2X + 200, startY + 85, colW - 230, 38 };
-        Rectangle bNewPass = { col2X + 200, startY + 145, colW - 230, 38 };
+        Theme::Text("Số điện thoại", lx, fy + S(10.0f), S(15.5f), TEXT_SECONDARY, BOLD);
+        UI::TextBox(Rectangle{ rx, fy, iw, S(38.0f) }, custProfilePhone, 32, "Nhập số điện thoại...", UI::TB_NONE, false, false, S(15.5f));
+        fy += rowStep;
 
-        if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
-            Vector2 m = GetMousePosition();
-            if (CheckCollisionPointRec(m, bName)) activeCustProfileField = 1;
-            else if (CheckCollisionPointRec(m, bPhone)) activeCustProfileField = 2;
-            else if (CheckCollisionPointRec(m, bPlate)) activeCustProfileField = 3;
-            else if (CheckCollisionPointRec(m, bCar)) activeCustProfileField = 4;
-            else if (CheckCollisionPointRec(m, bBat)) activeCustProfileField = 5;
-            else if (CheckCollisionPointRec(m, bPct)) activeCustProfileField = 6;
-            else if (CheckCollisionPointRec(m, bOldPass)) activeCustProfileField = 7;
-            else if (CheckCollisionPointRec(m, bNewPass)) activeCustProfileField = 8;
-        }
+        Theme::Text("Biển số xe", lx, fy + S(10.0f), S(15.5f), TEXT_SECONDARY, BOLD);
+        UI::TextBox(Rectangle{ rx, fy, iw, S(38.0f) }, custProfilePlate, 32, "Nhập biển số xe...", UI::TB_NONE, false, false, S(15.5f));
+        fy += rowStep;
 
-        DrawTextUI("Họ và tên:", 55, startY + 70, 16, DARKGRAY);
-        GuiTextBox(bName, custProfileName, 64, activeCustProfileField == 1);
+        Theme::Text("Dòng xe điện", lx, fy + S(10.0f), S(15.5f), TEXT_SECONDARY, BOLD);
+        UI::TextBox(Rectangle{ rx, fy, iw, S(38.0f) }, custProfileCarModel, 32, "VD: VinFast VF8 / Feliz S", UI::TB_NONE, false, false, S(15.5f));
+        fy += rowStep;
 
-        DrawTextUI("Số điện thoại:", 55, startY + 118, 16, DARKGRAY);
-        GuiTextBox(bPhone, custProfilePhone, 32, activeCustProfileField == 2);
+        Theme::Text("Pin (kWh) / % Pin", lx, fy + S(10.0f), S(15.5f), TEXT_SECONDARY, BOLD);
+        float hw = (iw - S(10.0f)) / 2.0f;
+        UI::TextBox(Rectangle{ rx, fy, hw, S(38.0f) }, custProfileBattery, 32, "kWh", UI::TB_NUMERIC, false, !errProfileBattery.empty(), S(15.5f));
+        UI::TextBox(Rectangle{ rx + hw + S(10.0f), fy, hw, S(38.0f) }, custProfileBatPct, 32, "% (0-100)", UI::TB_NUMERIC, false, !errProfileBatPct.empty(), S(15.5f));
+        fy += rowStep;
 
-        DrawTextUI("Biển số xe:", 55, startY + 166, 16, DARKGRAY);
-        GuiTextBox(bPlate, custProfilePlate, 32, activeCustProfileField == 3);
-
-        DrawTextUI("Dòng xe điện:", 55, startY + 214, 16, DARKGRAY);
-        GuiTextBox(bCar, custProfileCarModel, 32, activeCustProfileField == 4);
-
-        DrawTextUI("Dung lượng Pin (kWh):", 55, startY + 262, 16, DARKGRAY);
-        GuiTextBox(bBat, custProfileBattery, 32, activeCustProfileField == 5);
-
-        DrawTextUI("% Pin hiện tại:", 345, startY + 262, 16, DARKGRAY);
-        GuiTextBox(bPct, custProfileBatPct, 32, activeCustProfileField == 6);
-
-        DrawTextUI("Loại phương tiện:", 55, startY + 312, 16, DARKGRAY);
-        if (GuiButton((Rectangle){ 215, startY + 304, 155, 34 }, custProfileVehicleType == 0 ? "[Ô tô điện]" : "Ô tô điện")) {
+        Theme::Text("Loại phương tiện", lx, fy + S(10.0f), S(15.5f), TEXT_SECONDARY, BOLD);
+        if (UI::Button(Rectangle{ rx, fy, hw, S(38.0f) }, "Ô tô điện",
+                       custProfileVehicleType == 0 ? UI::BTN_PRIMARY : UI::BTN_SECONDARY, false, S(15.0f))) {
             custProfileVehicleType = 0;
         }
-        if (GuiButton((Rectangle){ 380, startY + 304, 165, 34 }, custProfileVehicleType == 1 ? "[Xe máy điện]" : "Xe máy điện")) {
+        if (UI::Button(Rectangle{ rx + hw + S(10.0f), fy, hw, S(38.0f) }, "Xe máy điện",
+                       custProfileVehicleType == 1 ? UI::BTN_PRIMARY : UI::BTN_SECONDARY, false, S(15.0f))) {
             custProfileVehicleType = 1;
         }
+        fy += S(50.0f);
 
-        if (GuiButton((Rectangle){ 215, startY + 358, 240, 44 }, "LƯU THÔNG TIN XE")) {
+        if (UI::Button(Rectangle{ rx, fy, S(210.0f), S(42.0f) }, "Lưu thông tin xe", UI::BTN_PRIMARY, false, S(16.0f))) {
+            errProfileName = (strlen(custProfileName) == 0) ? "Họ tên không được để trống!" : "";
             float cap = (float)atof(custProfileBattery);
-            if (cap <= 0.0f) cap = c->getBatteryCapacity();
             float pct = (float)atof(custProfileBatPct);
-            if (pct < 0.0f) pct = 0.0f;
-            if (pct > 100.0f) pct = 100.0f;
+            errProfileBattery = (cap <= 0.0f) ? "Dung lượng pin > 0!" : "";
+            errProfileBatPct = (pct < 0.0f || pct > 100.0f) ? "% Pin từ 0-100!" : "";
 
-            um.updateCustomer(c->getId(), custProfileName, custProfilePhone,
-                              custProfilePlate, custProfileCarModel, cap, pct, "", custProfileVehicleType);
-            autoSave();
-            customerErrorMsg = "";
-            customerSuccessMsg = "Đã cập nhật thông tin phương tiện (" + c->getVehicleTypeName() + ") và tài khoản thành công!";
+            if (errProfileName.empty() && errProfileBattery.empty() && errProfileBatPct.empty()) {
+                um.updateCustomer(c->getId(), custProfileName, custProfilePhone,
+                                  custProfilePlate, custProfileCarModel, cap, pct, "", custProfileVehicleType);
+                autoSave();
+                customerErrorMsg = "";
+                customerSuccessMsg = "Đã cập nhật thông tin phương tiện (" + c->getVehicleTypeName() + ") thành công!";
+                toast.Show(customerSuccessMsg, UI::TOAST_SUCCESS);
+            } else {
+                customerErrorMsg = !errProfileName.empty() ? errProfileName : (!errProfileBattery.empty() ? errProfileBattery : errProfileBatPct);
+            }
         }
 
-        DrawTextUI("Mật khẩu hiện tại:", col2X + 25, startY + 93, 16, DARKGRAY);
-        GuiTextBox(bOldPass, custOldPassword, 64, activeCustProfileField == 7);
+        // Card 2: Doi mat khau
+        float col2X = contentX + colW + S(20.0f);
+        Rectangle card2 = { col2X, contentTopY, colW, boxH };
+        Theme::AccentCard(card2, WARNING, 12.0f);
+        Theme::Text("ĐỔI MẬT KHẨU ĐĂNG NHẬP", card2.x + S(24.0f), card2.y + S(18.0f), S(18.0f), TEXT, BOLD);
 
-        DrawTextUI("Mật khẩu mới:", col2X + 25, startY + 153, 16, DARKGRAY);
-        GuiTextBox(bNewPass, custNewPassword, 64, activeCustProfileField == 8);
+        float p1Y = card2.y + S(70.0f);
+        UI::FieldLabel(card2.x + S(24.0f), p1Y, "Mật khẩu hiện tại", true);
+        UI::TextBox(Rectangle{ card2.x + S(24.0f), p1Y + S(24.0f), card2.width - S(48.0f), S(42.0f) }, custOldPassword, 64,
+                    "Nhập mật khẩu đang sử dụng...", UI::TB_PASSWORD, false, !errOldPass.empty(), S(16.0f));
+        UI::FieldError(card2.x + S(24.0f), p1Y + S(70.0f), errOldPass);
 
-        if (GuiButton((Rectangle){ col2X + 200, startY + 215, 220, 42 }, "XÁC NHẬN ĐỔI MẬT KHẨU")) {
+        float p2Y = card2.y + S(165.0f);
+        UI::FieldLabel(card2.x + S(24.0f), p2Y, "Mật khẩu mới", true);
+        UI::TextBox(Rectangle{ card2.x + S(24.0f), p2Y + S(24.0f), card2.width - S(48.0f), S(42.0f) }, custNewPassword, 64,
+                    "Nhập mật khẩu mới...", UI::TB_PASSWORD, false, !errNewPass.empty(), S(16.0f));
+        UI::FieldError(card2.x + S(24.0f), p2Y + S(70.0f), errNewPass);
+
+        if (UI::Button(Rectangle{ card2.x + S(24.0f), card2.y + S(268.0f), S(220.0f), S(44.0f) }, "Xác nhận đổi mật khẩu", UI::BTN_PRIMARY, false, S(16.0f))) {
+            errOldPass = "";
+            errNewPass = "";
             if (!c->checkPassword(custOldPassword)) {
+                errOldPass = "Mật khẩu hiện tại không chính xác!";
+                customerErrorMsg = errOldPass;
                 customerSuccessMsg = "";
-                customerErrorMsg = "Mật khẩu hiện tại không chính xác!";
             } else if (strlen(custNewPassword) == 0) {
+                errNewPass = "Mật khẩu mới không được để trống!";
+                customerErrorMsg = errNewPass;
                 customerSuccessMsg = "";
-                customerErrorMsg = "Mật khẩu mới không được để trống!";
             } else {
                 c->setPassword(custNewPassword);
                 autoSave();
@@ -1879,13 +2043,14 @@ void AppUI::DrawCustomerMenu() {
                 memset(custNewPassword, 0, sizeof(custNewPassword));
                 customerErrorMsg = "";
                 customerSuccessMsg = "Đổi mật khẩu thành công!";
+                toast.Show(customerSuccessMsg, UI::TOAST_SUCCESS);
             }
         }
     }
 }
 
 // =====================================================================
-// 7. MAN HINH DANG SAC TRUC TIEP (CAN GIUA TOAN MAN HINH)
+// 7. MAN HINH DANG SAC TRUC TIEP
 // =====================================================================
 
 void AppUI::DrawCustomerCharging() {
@@ -1964,6 +2129,7 @@ void AppUI::DrawCustomerCharging() {
                 ? "Tự động ngắt sạc: Pin xe đã đầy 100% dung lượng!"
                 : "Tự động ngắt sạc: Chi phí sạc đã chạm mức số dư ví hiện tại!";
             autoSave();
+            toast.Show(receiptStopReason, UI::TOAST_INFO);
             currentState = STATE_CUSTOMER_RECEIPT;
             return;
         }
@@ -1972,63 +2138,48 @@ void AppUI::DrawCustomerCharging() {
     float screenW = (float)GetScreenWidth();
     float screenH = (float)GetScreenHeight();
 
-    DrawRectangle(0, 0, (int)screenW, (int)screenH, (Color){ 15, 23, 42, 255 });
+    float boxW = fminf(S(780.0f), screenW - S(60.0f));
+    float boxH = S(490.0f);
+    float boxX = floorf((screenW - boxW) / 2.0f);
+    float boxY = floorf((screenH - boxH) / 2.0f);
 
-    DrawTextUICentered("XE CỦA BẠN ĐANG ĐƯỢC SẠC ĐIỆN", 40, 32, (Color){ 56, 189, 248, 255 });
-    DrawTextUICentered(TextFormat("Trạm: %s  |  Địa chỉ: %s  |  Cổng sạc: %s (%.0f kW)", stName.c_str(), stAddr.c_str(), ses->getPortId().c_str(), pwr), 85, 17, (Color){ 203, 213, 225, 255 });
+    Theme::AccentCard(Rectangle{ boxX, boxY, boxW, boxH }, PRIMARY, 16.0f);
 
-    float boxW = 820.0f;
-    float boxH = 560.0f;
-    float boxX = (screenW - boxW) / 2.0f;
-    float boxY = (screenH - boxH) / 2.0f + 25.0f;
+    UI::Badge(boxX + S(36.0f), boxY + S(24.0f), "Đang sạc trực tiếp", PRIMARY, PRIMARY_SOFT, S(14.0f));
+    Theme::Text("XE CỦA BẠN ĐANG ĐƯỢC SẠC ĐIỆN", boxX + S(36.0f), boxY + S(58.0f), S(26.0f), TEXT, BOLD);
+    Theme::Text(TextFormat("Trạm: %s (%s)   •   Cổng sạc: %s (%.1f kW)", stName.c_str(), stAddr.c_str(), ses->getPortId().c_str(), pwr),
+                boxX + S(36.0f), boxY + S(92.0f), S(16.0f), TEXT_SECONDARY, REGULAR);
 
-    DrawRectangleRounded((Rectangle){ boxX, boxY, boxW, boxH }, 0.05f, 4, (Color){ 30, 41, 59, 255 });
-
-    float barW = boxW - 120.0f;
-    float barH = 48.0f;
-    float barX = boxX + 60.0f;
-    float barY = boxY + 35.0f;
-
-    Rectangle barRect = { barX, barY, barW, barH };
-    DrawRectangleRounded(barRect, 0.2f, 4, (Color){ 15, 23, 42, 255 });
-    float fillW = (barW - 4.0f) * (currentBatPct / 100.0f);
-    if (fillW > 0.0f) {
-        DrawRectangleRounded((Rectangle){ barX + 2.0f, barY + 2.0f, fillW, barH - 4.0f }, 0.2f, 4, (Color){ 22, 163, 74, 200 });
-    }
-    DrawRectangleRoundedLines(barRect, 0.2f, 4, (Color){ 56, 189, 248, 255 });
-
+    Rectangle barRect = { boxX + S(36.0f), boxY + S(130.0f), boxW - S(72.0f), S(40.0f) };
+    UI::ProgressBar(barRect, currentBatPct / 100.0f, SUCCESS, BORDER_SOFT);
     string statusText = TextFormat("MỨC PIN HIỆN TẠI: %.1f%% / 100%% (Dung lượng tối đa: %.1f kWh)", currentBatPct, batCap);
-    float stTxtW = 420.0f;
-    if (uiFont.texture.id != 0) stTxtW = MeasureTextEx(uiFont, statusText.c_str(), 18, 1.0f).x;
-    DrawTextUI(statusText, barX + (barW - stTxtW) / 2.0f, barY + 14, 18, WHITE);
+    Theme::TextCenteredIn(statusText, barRect, S(16.5f), currentBatPct > 45.0f ? WHITE : TEXT, BOLD);
 
-    float col1X = boxX + 70.0f;
-    float col2X = boxX + boxW / 2.0f + 30.0f;
+    float cellW = (boxW - S(72.0f) - S(18.0f)) / 2.0f;
+    float cellH = S(84.0f);
+    float c1X = boxX + S(36.0f);
+    float c2X = c1X + cellW + S(18.0f);
+    float r1Y = boxY + S(190.0f);
+    float r2Y = r1Y + cellH + S(14.0f);
 
-    DrawTextUI("Thời gian đã sạc:", col1X, boxY + 115, 17, (Color){ 148, 163, 184, 255 });
-    DrawTextUI(TextFormat("%02d phút %02d giây", mins, secs), col1X, boxY + 142, 30, WHITE);
+    auto drawMetric = [&](float x, float y, const string& label, const string& val, Color barCol) {
+        Rectangle r = { x, y, cellW, cellH };
+        Theme::AccentCard(r, barCol, 10.0f);
+        Theme::Text(label, x + S(18.0f), y + S(14.0f), S(14.5f), TEXT_SECONDARY, REGULAR);
+        Theme::Text(val, x + S(18.0f), y + S(40.0f), S(24.0f), TEXT, BOLD);
+    };
 
-    DrawTextUI("Điện năng đã nạp / Còn thiếu:", col2X, boxY + 115, 17, (Color){ 148, 163, 184, 255 });
-    DrawTextUI(TextFormat("%.2f / %.2f kWh", currentKWh, maxNeededKWh), col2X, boxY + 142, 30, (Color){ 56, 189, 248, 255 });
+    drawMetric(c1X, r1Y, "Thời gian đã sạc (Mô phỏng 60x)", TextFormat("%02d phút %02d giây", mins, secs), PRIMARY);
+    drawMetric(c2X, r1Y, "Điện năng đã nạp / Còn thiếu", TextFormat("%.2f / %.2f kWh", currentKWh, maxNeededKWh), VIOLET_ACCENT);
+    drawMetric(c1X, r2Y, "Chi phí tạm tính", formatMoney(currentCost), WARNING);
+    drawMetric(c2X, r2Y, "Số dư ví hiện tại", formatMoney(c->getBalance()), SUCCESS);
 
-    DrawTextUI("Chi phí tạm tính:", col1X, boxY + 215, 17, (Color){ 148, 163, 184, 255 });
-    DrawTextUI(formatMoney(currentCost), col1X, boxY + 242, 30, (Color){ 250, 204, 21, 255 });
+    Theme::Text("Hệ thống tự động ngắt sạc an toàn khi pin đầy 100% hoặc khi chạm giới hạn số dư ví.",
+                boxX + S(36.0f), boxY + S(386.0f), S(15.0f), TEXT_SECONDARY, REGULAR);
 
-    DrawTextUI("Số dư ví hiện tại:", col2X, boxY + 215, 17, (Color){ 148, 163, 184, 255 });
-    DrawTextUI(formatMoney(c->getBalance()), col2X, boxY + 242, 30, (Color){ 74, 222, 128, 255 });
-
-    DrawTextUI("Phần trăm pin xe:", col1X, boxY + 310, 17, (Color){ 148, 163, 184, 255 });
-    DrawTextUI(TextFormat("%.1f%% (Từ %.1f%%)", currentBatPct, startBatPct), col1X, boxY + 335, 26, (Color){ 74, 222, 128, 255 });
-
-    DrawTextUI("Chế độ ngắt tự động:", col2X, boxY + 310, 17, (Color){ 148, 163, 184, 255 });
-    DrawTextUI("Bật (Khi đầy 100% hoặc hết số dư)", col2X, boxY + 338, 18, (Color){ 203, 213, 225, 255 });
-
-    DrawTextUI("Giữ an toàn – Hệ thống sẽ tự động ngắt sạc khi pin đầy 100% hoặc chạm số dư ví.", col1X, boxY + 390, 15, (Color){ 148, 163, 184, 255 });
-
-    float stopBtnW = 440.0f;
-    float stopBtnH = 58.0f;
-    float stopBtnX = boxX + (boxW - stopBtnW) / 2.0f;
-    if (GuiButton((Rectangle){ stopBtnX, boxY + 435, stopBtnW, stopBtnH }, "DỪNG SẠC & THANH TOÁN")) {
+    float stopBtnW = S(340.0f);
+    if (UI::Button(Rectangle{ boxX + (boxW - stopBtnW) / 2.0f, boxY + S(420.0f), stopBtnW, S(48.0f) },
+                   "DỪNG SẠC & THANH TOÁN", UI::BTN_DANGER, false, S(17.5f))) {
         receiptStationName = stName;
         receiptPortId = ses->getPortId();
 
@@ -2041,13 +2192,14 @@ void AppUI::DrawCustomerCharging() {
             receiptFinalBatPct = c->getBatteryPercent();
             receiptStopReason = "Khách hàng chủ động dừng phiên sạc.";
             autoSave();
+            toast.Show("Đã dừng sạc và lập hóa đơn thanh toán!", UI::TOAST_SUCCESS);
             currentState = STATE_CUSTOMER_RECEIPT;
         }
     }
 }
 
 // =====================================================================
-// 8. MAN HINH BIEN LAI HOA DON (CAN GIUA TOAN MAN HINH)
+// 8. MAN HINH BIEN LAI HOA DON
 // =====================================================================
 
 void AppUI::DrawCustomerReceipt() {
@@ -2057,54 +2209,54 @@ void AppUI::DrawCustomerReceipt() {
     float screenW = (float)GetScreenWidth();
     float screenH = (float)GetScreenHeight();
 
-    DrawRectangle(0, 0, (int)screenW, (int)screenH, (Color){ 241, 245, 249, 255 });
+    float cardW = fminf(S(580.0f), screenW - S(60.0f));
+    float cardH = S(520.0f);
+    float cardX = floorf((screenW - cardW) / 2.0f);
+    float cardY = floorf((screenH - cardH) / 2.0f);
 
-    float cardW = 580.0f;
-    float cardH = 610.0f;
-    float cardX = (screenW - cardW) / 2.0f;
-    float cardY = (screenH - cardH) / 2.0f;
+    Theme::AccentCard(Rectangle{ cardX, cardY, cardW, cardH }, SUCCESS, 16.0f);
 
-    DrawRectangleRounded((Rectangle){ cardX, cardY, cardW, cardH }, 0.05f, 4, WHITE);
-    DrawRectangleRoundedLines((Rectangle){ cardX, cardY, cardW, cardH }, 0.05f, 4, (Color){ 203, 213, 225, 255 });
+    float y = cardY + S(28.0f);
+    float leftX = cardX + S(36.0f);
+    float rightX = cardX + cardW - S(36.0f);
 
-    DrawRectangleRounded((Rectangle){ cardX, cardY, cardW, 90 }, 0.05f, 4, (Color){ 22, 101, 52, 255 });
-    DrawRectangleRounded((Rectangle){ cardX + 20, cardY, cardW - 40, 4 }, 0.5f, 4, (Color){ 234, 179, 8, 255 });
-
-    string successTxt = "THANH TOÁN THÀNH CÔNG!";
-    float sTxtW = 260.0f;
-    if (uiFont.texture.id != 0) sTxtW = MeasureTextEx(uiFont, successTxt.c_str(), 24, 1.0f).x;
-    DrawTextUI(successTxt, cardX + (cardW - sTxtW) / 2.0f, cardY + 22, 24, WHITE);
-
-    string subTxt = "Hóa Đơn Điện Tử – PBL2 EV Station";
-    float subW = 240.0f;
-    if (uiFont.texture.id != 0) subW = MeasureTextEx(uiFont, subTxt.c_str(), 16, 1.0f).x;
-    DrawTextUI(subTxt, cardX + (cardW - subW) / 2.0f, cardY + 54, 16, (Color){ 187, 247, 208, 255 });
-
-    float y = cardY + 110.0f;
-    float textX = cardX + 40.0f;
+    UI::Badge(leftX, y, "Thanh toán thành công", SUCCESS, SUCCESS_SOFT, S(14.0f));
+    y += S(34.0f);
+    Theme::Text("BIÊN LAI HÓA ĐƠN ĐIỆN TỬ", leftX, y, S(25.0f), TEXT, BOLD);
+    y += S(38.0f);
 
     if (!receiptStopReason.empty()) {
-        DrawTextUI(receiptStopReason, textX, y, 15, (Color){ 3, 105, 161, 255 });
-        y += 32.0f;
+        Rectangle noteBox = { leftX, y, cardW - S(72.0f), S(36.0f) };
+        Theme::RoundRect(noteBox, S(8.0f), INFO_SOFT);
+        Theme::TextCenteredIn(receiptStopReason, noteBox, S(15.0f), PRIMARY, BOLD);
+        y += S(48.0f);
     }
 
-    DrawTextUI(TextFormat("Mã hóa đơn: %s", receiptInvoiceId.c_str()), textX, y, 17, (Color){ 15, 23, 42, 255 }); y += 36.0f;
-    DrawTextUI(TextFormat("Khách hàng: %s (%s)", c->getName().c_str(), c->getId().c_str()), textX, y, 17, (Color){ 15, 23, 42, 255 }); y += 36.0f;
-    DrawTextUI(TextFormat("Phương tiện: [%s] %s (%s)", c->getVehicleTypeName().c_str(), c->getCarModel().c_str(), c->getLicensePlate().c_str()), textX, y, 17, (Color){ 15, 23, 42, 255 }); y += 36.0f;
-    DrawTextUI(TextFormat("Điểm dịch vụ: %s  (%s)", receiptStationName.c_str(), receiptPortId.c_str()), textX, y, 17, (Color){ 15, 23, 42, 255 }); y += 36.0f;
-    DrawTextUI(TextFormat("Điện năng nạp: %.2f kWh  |  Mức pin sau dịch vụ: %.1f%%", receiptKWh, receiptFinalBatPct), textX, y, 17, (Color){ 15, 23, 42, 255 }); y += 36.0f;
+    auto drawRow = [&](const string& k, const string& v, Color vc = TEXT, FontWeight vw = BOLD) {
+        Theme::Text(k, leftX, y, S(16.0f), TEXT_SECONDARY, REGULAR);
+        Theme::TextRightAligned(v, rightX, y, S(16.0f), vc, vw);
+        y += S(34.0f);
+    };
 
-    DrawLine((int)textX, (int)y, (int)(cardX + cardW - 40.0f), (int)y, (Color){ 203, 213, 225, 255 }); y += 22.0f;
+    drawRow("Mã hóa đơn:", receiptInvoiceId, PRIMARY, BOLD);
+    drawRow("Khách hàng:", c->getName() + " (" + c->getId() + ")");
+    drawRow("Phương tiện:", "[" + c->getVehicleTypeName() + "] " + c->getCarModel() + " (" + c->getLicensePlate() + ")");
+    drawRow("Điểm dịch vụ:", receiptStationName + " - " + receiptPortId);
+    drawRow("Điện năng / Mức pin sau dịch vụ:", TextFormat("%.2f kWh   •   Pin đạt %.1f%%", receiptKWh, receiptFinalBatPct), VIOLET_ACCENT, BOLD);
 
-    DrawTextUI("TỔNG TIỀN ĐÃ TRỪ:", textX, y, 18, (Color){ 185, 28, 28, 255 });
-    DrawTextUI(formatMoney(receiptCost), cardX + cardW - 220.0f, y, 20, (Color){ 185, 28, 28, 255 }); y += 40.0f;
+    DrawRectangle((int)leftX, (int)y, (int)(cardW - S(72.0f)), 1, BORDER);
+    y += S(16.0f);
 
-    DrawTextUI("Số dư ví còn lại:", textX, y, 18, (Color){ 21, 128, 61, 255 });
-    DrawTextUI(formatMoney(receiptRemainingBal), cardX + cardW - 220.0f, y, 20, (Color){ 21, 128, 61, 255 }); y += 50.0f;
+    Theme::Text("Tổng tiền đã thanh toán:", leftX, y, S(18.0f), DANGER, BOLD);
+    Theme::TextRightAligned(formatMoney(receiptCost), rightX, y, S(21.0f), DANGER, BOLD);
+    y += S(36.0f);
 
-    float backBtnW = 340.0f;
-    float backBtnX = cardX + (cardW - backBtnW) / 2.0f;
-    if (GuiButton((Rectangle){ backBtnX, y, backBtnW, 48 }, "QUAY LẠI MENU CHÍNH")) {
+    Theme::Text("Số dư ví còn lại:", leftX, y, S(17.0f), SUCCESS, BOLD);
+    Theme::TextRightAligned(formatMoney(receiptRemainingBal), rightX, y, S(19.0f), SUCCESS, BOLD);
+
+    float backBtnW = S(280.0f);
+    if (UI::Button(Rectangle{ cardX + (cardW - backBtnW) / 2.0f, cardY + cardH - S(62.0f), backBtnW, S(44.0f) },
+                   "Quay lại trang chính", UI::BTN_PRIMARY, false, S(16.5f))) {
         currentState = STATE_CUSTOMER_MENU;
     }
 }

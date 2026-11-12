@@ -29,6 +29,17 @@ static void ensureDataDir() {
     _mkdir("Data");
 }
 
+/**
+ * @brief Dinh dang so thuc thanh chuoi voi so chu so thap phan co dinh.
+ * Dung ostringstream rieng nen KHONG phu thuoc trang thai (fixed/setprecision) cua ofstream
+ * => tranh loi xuat so dang mu khoa hoc (8e+01, 2e+01) khi ghi CSV.
+ */
+static string formatDouble(double v, int prec) {
+    ostringstream oss;
+    oss << fixed << setprecision(prec) << v;
+    return oss.str();
+}
+
 // =====================================================================
 // CAI DAT LOP USER MANAGER
 // =====================================================================
@@ -48,7 +59,8 @@ void UserManager::loadData() {
             if (line.empty()) continue;
             MyVector<string> t = split(line, '|');
             if (t.size() >= 3) {
-                admins.push_back(Admin(t[0], t[1], t[2]));
+                // Bo qua dong trung ID hoac trung username (tranh lap tai khoan admin)
+                addAdmin(Admin(t[0], t[1], t[2]));
             }
         }
         fa.close();
@@ -106,12 +118,35 @@ void UserManager::saveData() {
            << c.getPhone()            << "|"
            << c.getLicensePlate()     << "|"
            << c.getCarModel()         << "|"
-           << defaultfloat << c.getBatteryCapacity() << "|"
-           << fixed << setprecision(0)<< c.getBalance() << "|"
-           << fixed << setprecision(1)<< c.getBatteryPercent() << "|"
+           << formatDouble(c.getBatteryCapacity(), 1) << "|"
+           << formatDouble(c.getBalance(), 0)         << "|"
+           << formatDouble(c.getBatteryPercent(), 1)  << "|"
            << (int)c.getVehicleType() << "\n";
     }
     fc.close();
+}
+
+bool UserManager::adminIdExists(const string& id) const {
+    for (const auto& a : admins) {
+        if (a.getId() == id) return true;
+    }
+    return false;
+}
+
+bool UserManager::addAdmin(const Admin& a) {
+    if (a.getId().empty() || adminIdExists(a.getId())) return false;
+    for (const auto& x : admins) {
+        if (x.getUsername() == a.getUsername()) return false;
+    }
+    string loggedInId = (loggedInUser && loggedInUser->getRole() == ROLE_ADMIN) ? loggedInUser->getId() : "";
+    admins.push_back(a);
+    // MyVector co the cap phat lai vung nho => cap nhat lai con tro nguoi dung dang dang nhap
+    if (!loggedInId.empty()) {
+        for (auto& x : admins) {
+            if (x.getId() == loggedInId) { loggedInUser = &x; break; }
+        }
+    }
+    return true;
 }
 
 bool UserManager::login(const string& username, const string& password) {
@@ -332,11 +367,13 @@ void StationManager::saveData() {
     ensureDataDir();
 
     ofstream fs("Data/stations.csv");
-    fs << "stationId|name|address\n";
+    // Ghi du 4 cot (bo sung totalKWh cua dong ho dien), dong bo voi loadData()
+    fs << "stationId|name|address|totalKWh\n";
     for (auto& st : stations) {
         fs << st.getStationId() << "|"
            << st.getName()      << "|"
-           << st.getAddress()   << "\n";
+           << st.getAddress()   << "|"
+           << formatDouble(st.getTotalKWh(), 2) << "\n";
     }
     fs.close();
 
@@ -347,9 +384,9 @@ void StationManager::saveData() {
             fp << st.getStationId()          << "|"
                << p.getPortId()              << "|"
                << (int)p.getType()           << "|"
-               << defaultfloat << p.getPowerKW() << "|"
+               << formatDouble(p.getPowerKW(), 1)     << "|"
                << (int)p.getStatus()         << "|"
-               << fixed << setprecision(0)   << p.getPricePerKWh() << "|"
+               << formatDouble(p.getPricePerKWh(), 0) << "|"
                << p.getCurrentSessionId()    << "\n";
         }
     }
@@ -363,8 +400,8 @@ void StationManager::saveData() {
             << sw.getAddress()            << "|"
             << sw.getTotalSlots()         << "|"
             << sw.getAvailableBatteries() << "|"
-            << fixed << setprecision(0)   << sw.getSwapFee() << "|"
-            << fixed << setprecision(2)   << sw.getTotalKWh() << "\n";
+            << formatDouble(sw.getSwapFee(), 0)  << "|"
+            << formatDouble(sw.getTotalKWh(), 2) << "\n";
     }
     fsw.close();
 }
@@ -565,7 +602,7 @@ int StationManager::getPortsByStatus(PortStatus status) const {
 // CAI DAT LOP SESSION MANAGER
 // =====================================================================
 
-SessionManager::SessionManager() {}
+SessionManager::SessionManager() : invoiceSortMode(0) {}
 
 void SessionManager::loadData() {
     sessions.clear();
@@ -603,6 +640,10 @@ void SessionManager::loadData() {
         }
         fi.close();
     }
+    // Khoi phuc thu tu chuan theo thoi gian lap (file cu co the da bi xao tron do sap xep truoc day)
+    invoices.sort([](const Invoice& a, const Invoice& b) {
+        return a.getDate() < b.getDate();
+    });
 }
 
 void SessionManager::saveData() {
@@ -617,8 +658,8 @@ void SessionManager::saveData() {
            << s.getPortId()             << "|"
            << s.getStartTime()          << "|"
            << s.getEndTime()            << "|"
-           << fixed << setprecision(2)  << s.getEnergyKWh() << "|"
-           << fixed << setprecision(0)  << s.getCost()      << "|"
+           << formatDouble(s.getEnergyKWh(), 2) << "|"
+           << formatDouble(s.getCost(), 0)      << "|"
            << (s.getIsActive() ? 1 : 0) << "\n";
     }
     fs.close();
@@ -629,7 +670,7 @@ void SessionManager::saveData() {
         fi << i.getInvoiceId()          << "|"
            << i.getSessionId()          << "|"
            << i.getCustomerId()         << "|"
-           << fixed << setprecision(0)  << i.getTotalAmount() << "|"
+           << formatDouble(i.getTotalAmount(), 0) << "|"
            << i.getDate()               << "\n";
     }
     fi.close();
@@ -658,10 +699,14 @@ ChargingSession* SessionManager::getActiveSession(const string& customerId) {
 }
 
 Invoice* SessionManager::getLastInvoice(const string& customerId) {
-    for (int i = (int)invoices.size() - 1; i >= 0; --i) {
-        if (invoices[(size_t)i].getCustomerId() == customerId) return &invoices[(size_t)i];
+    // Tra ve hoa don co thoi gian lap (timestamp) LON NHAT, khong phu thuoc thu tu mang.
+    // Neu trung timestamp thi uu tien phan tu xuat hien sau (vua duoc them vao).
+    Invoice* best = nullptr;
+    for (auto& inv : invoices) {
+        if (inv.getCustomerId() != customerId) continue;
+        if (!best || inv.getDate() >= best->getDate()) best = &inv;
     }
-    return nullptr;
+    return best;
 }
 
 MyVector<Invoice> SessionManager::getInvoicesByCustomer(const string& customerId) {
@@ -669,27 +714,42 @@ MyVector<Invoice> SessionManager::getInvoicesByCustomer(const string& customerId
     for (auto& inv : invoices) {
         if (inv.getCustomerId() == customerId) res.push_back(inv);
     }
+    // Luon sap xep tang dan theo thoi gian (cu -> moi) de thu tu on dinh,
+    // UI duyet nguoc de hien thi moi nhat truoc.
+    res.sort([](const Invoice& a, const Invoice& b) {
+        return a.getDate() < b.getDate();
+    });
     return res;
 }
 
 void SessionManager::sortInvoicesByAmount(bool ascending) {
-    if (ascending) {
-        invoices.sortAscending();  // Su dung operator> cua Invoice
-    } else {
-        invoices.sortDescending(); // Su dung operator< cua Invoice
-    }
+    // Chi ghi nhan che do sap xep; mang goc (dung de luu file) KHONG bi thay doi
+    invoiceSortMode = ascending ? 1 : 2;
 }
 
 void SessionManager::sortInvoicesByDate(bool ascending) {
-    if (ascending) {
-        invoices.sort([](const Invoice& a, const Invoice& b) {
-            return a.getDate() < b.getDate();
-        });
-    } else {
-        invoices.sort([](const Invoice& a, const Invoice& b) {
-            return a.getDate() > b.getDate();
-        });
+    invoiceSortMode = ascending ? 3 : 4;
+}
+
+int SessionManager::getInvoiceSortMode() const {
+    return invoiceSortMode;
+}
+
+void SessionManager::resetInvoiceSort() {
+    invoiceSortMode = 0;
+}
+
+MyVector<Invoice> SessionManager::getInvoicesForDisplay() const {
+    // Sap xep tren BAN SAO de hien thi (su dung operator< / operator> cua Invoice)
+    MyVector<Invoice> res = invoices;
+    switch (invoiceSortMode) {
+        case 1: res.sortAscending(); break;
+        case 2: res.sortDescending(); break;
+        case 3: res.sort([](const Invoice& a, const Invoice& b) { return a.getDate() < b.getDate(); }); break;
+        case 4: res.sort([](const Invoice& a, const Invoice& b) { return a.getDate() > b.getDate(); }); break;
+        default: break;
     }
+    return res;
 }
 
 bool SessionManager::startSession(const string& customerId, const string& stationId,
@@ -877,7 +937,9 @@ void DataManager::loadAll(UserManager& um, StationManager& sm, SessionManager& s
     sem.loadData();
 
     for (auto& st : sm.getStations()) {
-        st.setTotalKWh(sem.getStationTotalKWh(st.getStationId()));
+        // Giu gia tri dong ho dien da luu trong stations.csv; chi tang len neu lich su phien lon hon
+        float recorded = sem.getStationTotalKWh(st.getStationId());
+        if (recorded > st.getTotalKWh()) st.setTotalKWh(recorded);
     }
     for (auto& sw : sm.getSwapStations()) {
         float recorded = sem.getStationTotalKWh(sw.getStationId());

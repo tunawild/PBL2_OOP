@@ -27,6 +27,12 @@ public:
     MyVector<Customer>& getCustomers();
     Customer* getCustomerById(const string& id);
 
+    /**
+     * @brief Them admin moi (tu choi neu trung ID hoac trung username)
+     */
+    bool addAdmin(const Admin& a);
+    bool adminIdExists(const string& id) const;
+
     void addCustomer(const Customer& c);
 
     bool updateCustomer(const string& id, const string& name, const string& phone,
@@ -98,7 +104,8 @@ public:
 class SessionManager {
 private:
     MyVector<ChargingSession> sessions; // Danh sach toan bo phien sac / doi pin (Template MyVector)
-    MyVector<Invoice> invoices;         // Danh sach toan bo hoa don (Template MyVector)
+    MyVector<Invoice> invoices;         // Danh sach toan bo hoa don (Template MyVector) - luon giu thu tu goc
+    int invoiceSortMode;                // Che do sap xep hien thi: 0 goc, 1/2 tien tang/giam, 3/4 ngay tang/giam
 
 public:
     SessionManager();
@@ -124,14 +131,23 @@ public:
     MyVector<Invoice> getInvoicesByCustomer(const string& customerId);
 
     /**
-     * @brief Sap xep danh sach hoa don theo tong tien (su dung operator< va operator> cua Invoice)
+     * @brief Chon che do sap xep hoa don theo tong tien (su dung operator< va operator> cua Invoice).
+     * Chi anh huong ban sao hien thi (getInvoicesForDisplay), KHONG sap xep mang goc.
      */
     void sortInvoicesByAmount(bool ascending);
 
     /**
-     * @brief Sap xep danh sach hoa don theo thoi gian lap
+     * @brief Chon che do sap xep hoa don theo thoi gian lap (chi anh huong ban sao hien thi)
      */
     void sortInvoicesByDate(bool ascending);
+
+    int getInvoiceSortMode() const;
+    void resetInvoiceSort();
+
+    /**
+     * @brief Tra ve BAN SAO danh sach hoa don da sap xep theo che do hien tai
+     */
+    MyVector<Invoice> getInvoicesForDisplay() const;
 
     // --- Cac ham thong ke cho Admin Dashboard & Dong ho dien tram ---
     float getTotalRevenue() const;

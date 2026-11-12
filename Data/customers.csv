@@ -1,3 +1,5 @@
 id|username|password|name|phone|licensePlate|carModel|batteryCapacity|balance|batteryPercent|vehicleType
-C01|khach1|123|Nguyen Van A|0901234567|43A-12345|VinFast VF8|82|6518734|30.0|0
-C02|1|1|1|1|1|1|8e+01|410167|30.0|0
+C01|khach1|123|Nguyen Van A|0901234567|43A-12345|VinFast VF8|82.0|6518734|30.0|0
+C02|khach2|123|Tran Thi Binh|0912345678|43A-56789|VinFast VF5 Plus|37.2|1500000|45.0|0
+C03|xemay1|123|Le Minh Tuan|0987654321|43K1-88999|VinFast Evo200|3.5|500000|20.0|1
+C04|xemay2|123|Pham Hoang Nam|0935112233|43D1-66778|Honda EM1 e|1.5|350000|15.0|1

@@ -1,24 +1,34 @@
-phương tiện:
-    - xe oto : sạc điện bằng cổng sạc ở trạm sạc 
-    - xe máy : 
-        + thay pin ở tủ đổi pin 
-        + sạc điện ở trạm sạc
-    - biển số   
-    - dung lượng pin 
-    - phần trăm pin 
+GHI CHÉP Ý TƯỞNG – HỆ THỐNG QUẢN LÝ TRẠM SẠC XE ĐIỆN (PBL2 – OOP)
+=================================================================
 
-người dùng
-    - 
+1. Phương tiện (Vehicle -> ElectricCar / ElectricMotorbike)
+   - Thuộc tính: biển số, dòng xe, dung lượng pin (kWh), phần trăm pin hiện tại (%).
+   - Ô tô điện : chỉ sạc điện bằng cổng sạc ở trạm sạc.
+   - Xe máy điện:
+       + sạc điện ở trạm sạc
+       + thay pin ở tủ đổi pin (SwapStation)
 
-trạm sạc:
-    - địa chỉ, id
+2. Người dùng (User -> Admin / Customer)
+   - Admin   : quản lý trạm sạc, cổng sạc, tủ đổi pin, khách hàng, hóa đơn, nạp tiền.
+   - Khách hàng: họ tên, SĐT, ví điện tử (số dư), 1 phương tiện; sạc xe / đổi pin, xem hóa đơn.
 
-trạm đổi 
-    - địa chỉ, id
+3. Trạm dịch vụ (StationBase -> ChargingStation / SwapStation)
+   - Chung      : mã trạm (id), tên, địa chỉ, đồng hồ điện (tổng kWh).
+   - Trạm sạc   : danh sách cổng sạc (ChargingPort).
+   - Tủ đổi pin : tổng số ngăn, số pin đầy sẵn sàng, phí đổi pin / lần.
 
-đồng hồ điện
-    - tổng kwh
+4. Cổng sạc (ChargingPort)
+   - Loại: AC Standard / DC Fast / DC Supercharge; công suất (kW); đơn giá (VNĐ/kWh).
+   - Trạng thái: Rảnh (Available) / Đang sạc (Occupied) / Bảo trì (Maintenance).
 
-cổng sạc:
-    - trạng thái 
+5. Đồng hồ điện (ElectricMeter)
+   - Tổng kWh tiêu thụ của trạm; cộng dồn sau mỗi phiên sạc / đổi pin.
 
+6. Phiên sạc & hóa đơn (ChargingSession / Invoice)
+   - Phiên: thời gian bắt đầu/kết thúc, điện năng, chi phí; tự ngắt khi đầy pin hoặc hết số dư.
+   - Hóa đơn: lập sau mỗi phiên sạc / đổi pin; sắp xếp theo tiền hoặc thời gian (chỉ trên bản hiển thị).
+
+7. Ý tưởng mở rộng (chưa làm)
+   - Đặt lịch trước cổng sạc.
+   - Thống kê doanh thu theo ngày / tháng, biểu đồ.
+   - Trạng thái "Lỗi" cho cổng sạc (hiện dữ liệu chưa có).
