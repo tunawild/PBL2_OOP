@@ -46,9 +46,17 @@ static string formatDouble(double v, int prec) {
 
 UserManager::UserManager() : loggedInUser(nullptr) {}
 
+void UserManager::rebuildCustomerIndex() {
+    customerIdIndex.clear();
+    for (size_t i = 0; i < customers.size(); ++i) {
+        customerIdIndex.put(customers[i].getId(), i);
+    }
+}
+
 void UserManager::loadData() {
     admins.clear();
     customers.clear();
+    customerIdIndex.clear();
 
     // --- Doc tep admins.csv ---
     ifstream fa("Data/admins.csv");
@@ -90,6 +98,7 @@ void UserManager::loadData() {
                     t[0], t[1], t[2], t[3], t[4],
                     t[5], t[6], cap, bal, batPct, vType
                 ));
+                customerIdIndex.put(t[0], customers.size() - 1);
             }
         }
         fc.close();
@@ -180,8 +189,17 @@ MyVector<Customer>& UserManager::getCustomers() {
 }
 
 Customer* UserManager::getCustomerById(const string& id) {
-    for (auto& c : customers) {
-        if (c == id) return &c; // Su dung operator== da nap chong
+    // Tra cuu O(1) qua Bang bam (MyHashMap)
+    size_t idx = 0;
+    if (customerIdIndex.get(id, idx) && idx < customers.size() && customers[idx] == id) {
+        return &customers[idx];
+    }
+    // Fallback O(n) va dong bo lai chi muc neu mang bi thay doi
+    for (size_t i = 0; i < customers.size(); ++i) {
+        if (customers[i] == id) {
+            rebuildCustomerIndex();
+            return &customers[i];
+        }
     }
     return nullptr;
 }
@@ -189,6 +207,7 @@ Customer* UserManager::getCustomerById(const string& id) {
 void UserManager::addCustomer(const Customer& c) {
     string loggedInId = (loggedInUser && loggedInUser->getRole() == ROLE_CUSTOMER) ? loggedInUser->getId() : "";
     customers.push_back(c);
+    customerIdIndex.put(c.getId(), customers.size() - 1);
     if (!loggedInId.empty()) {
         loggedInUser = getCustomerById(loggedInId);
     }
@@ -224,6 +243,7 @@ bool UserManager::deleteCustomer(const string& id) {
     for (auto it = customers.begin(); it != customers.end(); ++it) {
         if (*it == id) {
             customers.erase(it);
+            rebuildCustomerIndex();
             if (!loggedInId.empty()) {
                 loggedInUser = getCustomerById(loggedInId);
             }
@@ -272,10 +292,11 @@ bool UserManager::topupCustomerBalance(const string& customerId, float amount) {
 void UserManager::sortCustomersByBalance(bool ascending) {
     string loggedInId = (loggedInUser && loggedInUser->getRole() == ROLE_CUSTOMER) ? loggedInUser->getId() : "";
     if (ascending) {
-        customers.sortAscending();  // Su dung operator> cua Customer
+        customers.sortAscending();  // QuickSort O(n log n) su dung operator> cua Customer
     } else {
-        customers.sortDescending(); // Su dung operator< cua Customer
+        customers.sortDescending(); // QuickSort O(n log n) su dung operator< cua Customer
     }
+    rebuildCustomerIndex();
     if (!loggedInId.empty()) {
         loggedInUser = getCustomerById(loggedInId);
     }
@@ -287,9 +308,25 @@ void UserManager::sortCustomersByBalance(bool ascending) {
 
 StationManager::StationManager() {}
 
+void StationManager::rebuildStationIndex() {
+    stationIdIndex.clear();
+    for (size_t i = 0; i < stations.size(); ++i) {
+        stationIdIndex.put(stations[i].getStationId(), i);
+    }
+}
+
+void StationManager::rebuildSwapIndex() {
+    swapIdIndex.clear();
+    for (size_t i = 0; i < swapStations.size(); ++i) {
+        swapIdIndex.put(swapStations[i].getStationId(), i);
+    }
+}
+
 void StationManager::loadData() {
     stations.clear();
     swapStations.clear();
+    stationIdIndex.clear();
+    swapIdIndex.clear();
 
     // --- 1. Doc tep stations.csv ---
     ifstream fs("Data/stations.csv");
@@ -305,6 +342,7 @@ void StationManager::loadData() {
                     try { meterKWh = stof(t[3]); } catch (...) { meterKWh = 0.0f; }
                 }
                 stations.push_back(ChargingStation(t[0], t[1], t[2], meterKWh));
+                stationIdIndex.put(t[0], stations.size() - 1);
             }
         }
         fs.close();
@@ -353,12 +391,14 @@ void StationManager::loadData() {
                     t[0], t[1], t[2],
                     stoi(t[3]), stoi(t[4]), stof(t[5]), totalKWh
                 ));
+                swapIdIndex.put(t[0], swapStations.size() - 1);
             }
         }
         fsw.close();
     } else {
         swapStations.push_back(SwapStation("SW01", "Tủ Đổi Pin Bách Khoa", "54 Nguyễn Lương Bằng, Đà Nẵng", 12, 9, 25000.0f, 0.0f));
         swapStations.push_back(SwapStation("SW02", "Tủ Đổi Pin Cầu Rồng", "Đường 2 Tháng 9, Hải Châu, Đà Nẵng", 10, 7, 25000.0f, 0.0f));
+        rebuildSwapIndex();
         saveData();
     }
 }
@@ -411,14 +451,23 @@ MyVector<ChargingStation>& StationManager::getStations() {
 }
 
 ChargingStation* StationManager::getStationById(const string& id) {
-    for (auto& s : stations) {
-        if (s == id) return &s; // Su dung operator== cua StationBase
+    // Tra cuu O(1) qua Bang bam (MyHashMap)
+    size_t idx = 0;
+    if (stationIdIndex.get(id, idx) && idx < stations.size() && stations[idx] == id) {
+        return &stations[idx];
+    }
+    for (size_t i = 0; i < stations.size(); ++i) {
+        if (stations[i] == id) {
+            rebuildStationIndex();
+            return &stations[i];
+        }
     }
     return nullptr;
 }
 
 void StationManager::addStation(const ChargingStation& st) {
     stations.push_back(st);
+    stationIdIndex.put(st.getStationId(), stations.size() - 1);
 }
 
 bool StationManager::deleteStation(const string& id) {
@@ -428,6 +477,7 @@ bool StationManager::deleteStation(const string& id) {
                 if (p.getStatus() == OCCUPIED) return false;
             }
             stations.erase(it);
+            rebuildStationIndex();
             return true;
         }
     }
@@ -518,20 +568,30 @@ MyVector<SwapStation>& StationManager::getSwapStations() {
 }
 
 SwapStation* StationManager::getSwapStationById(const string& id) {
-    for (auto& sw : swapStations) {
-        if (sw == id) return &sw;
+    // Tra cuu O(1) qua Bang bam (MyHashMap)
+    size_t idx = 0;
+    if (swapIdIndex.get(id, idx) && idx < swapStations.size() && swapStations[idx] == id) {
+        return &swapStations[idx];
+    }
+    for (size_t i = 0; i < swapStations.size(); ++i) {
+        if (swapStations[i] == id) {
+            rebuildSwapIndex();
+            return &swapStations[i];
+        }
     }
     return nullptr;
 }
 
 void StationManager::addSwapStation(const SwapStation& sw) {
     swapStations.push_back(sw);
+    swapIdIndex.put(sw.getStationId(), swapStations.size() - 1);
 }
 
 bool StationManager::deleteSwapStation(const string& id) {
     for (auto it = swapStations.begin(); it != swapStations.end(); ++it) {
         if (*it == id) {
             swapStations.erase(it);
+            rebuildSwapIndex();
             return true;
         }
     }
@@ -604,9 +664,17 @@ int StationManager::getPortsByStatus(PortStatus status) const {
 
 SessionManager::SessionManager() : invoiceSortMode(0) {}
 
+void SessionManager::rebuildSessionIndex() {
+    sessionIdIndex.clear();
+    for (size_t i = 0; i < sessions.size(); ++i) {
+        sessionIdIndex.put(sessions[i].getSessionId(), i);
+    }
+}
+
 void SessionManager::loadData() {
     sessions.clear();
     invoices.clear();
+    sessionIdIndex.clear();
 
     ifstream fs("Data/sessions.csv");
     if (fs.is_open()) {
@@ -622,6 +690,7 @@ void SessionManager::loadData() {
                 ses.setCost(stof(t[7]));
                 ses.setIsActive(stoi(t[8]) != 0);
                 sessions.push_back(ses);
+                sessionIdIndex.put(t[0], sessions.size() - 1);
             }
         }
         fs.close();
@@ -685,8 +754,16 @@ MyVector<Invoice>& SessionManager::getInvoices() {
 }
 
 ChargingSession* SessionManager::getSessionById(const string& sessionId) {
-    for (auto& s : sessions) {
-        if (s.getSessionId() == sessionId) return &s;
+    // Tra cuu O(1) qua Bang bam (MyHashMap)
+    size_t idx = 0;
+    if (sessionIdIndex.get(sessionId, idx) && idx < sessions.size() && sessions[idx].getSessionId() == sessionId) {
+        return &sessions[idx];
+    }
+    for (size_t i = 0; i < sessions.size(); ++i) {
+        if (sessions[i].getSessionId() == sessionId) {
+            rebuildSessionIndex();
+            return &sessions[i];
+        }
     }
     return nullptr;
 }
@@ -771,6 +848,7 @@ bool SessionManager::startSession(const string& customerId, const string& statio
         string sId = "SES_" + to_string(time(0));
         ChargingSession ses(sId, customerId, stationId, portId, time(0));
         sessions.push_back(ses);
+        sessionIdIndex.put(sId, sessions.size() - 1);
 
         p->setStatus(OCCUPIED);
         p->setCurrentSessionId(sId);
@@ -891,6 +969,7 @@ bool SessionManager::swapBattery(const string& customerId, const string& swapSta
     ChargingSession ses(sId, customerId, swapStationId, "SWAP", nowTs);
     ses.endSession(nowTs, energyAdded, fee);
     sessions.push_back(ses);
+    sessionIdIndex.put(sId, sessions.size() - 1);
 
     string invId = "INV_" + to_string(nowTs);
     invoices.push_back(Invoice(invId, sId, customerId, fee, nowTs));

@@ -5,14 +5,19 @@
 using namespace std;
 
 // =====================================================================
-// LOP TEMPLATE TU CAI DAT: MYVECTOR<T> (THAY THE STD::VECTOR CHO PBL2)
+// 1. CAU TRUC DU LIEU 1: MANG DONG TU CAI DAT MYVECTOR<T>
+//    + THUAT TOAN SAP XEP NHANH QUICKSORT O(N LOG N)
+//    + THUAT TOAN SAP XEP TRON ON DINH MERGESORT O(N LOG N)
+//    + THUAT TOAN TIM KIEM NHI PHAN BINARY SEARCH O(LOG N)
 // =====================================================================
 
 /**
  * @brief Lop Template MyVector<T> tu cai dat mang dong thay the std::vector.
- * Ho tro day du: them (push_back), xoa (erase, removeAt, clear),
- * duyet (begin, end cho range-based for), truy cap chi so (operator[]),
- * va sap xep (sortAscending, sortDescending, sort voi comparator).
+ * - Ho tro day du: them cuoi O(1) amortized (push_back), xoa O(n) (erase, removeAt),
+ *   truy cap ngau nhien O(1) (operator[]), duyet Iterator (begin, end).
+ * - Thuat toan sap xep: QuickSort O(n log n) cho sortAscending/sortDescending
+ *   va MergeSort O(n log n) on dinh (Stable Sort) cho sort(Compare).
+ * - Thuat toan tim kiem: Binary Search O(log n) tren danh sach da sap xep.
  */
 template <typename T>
 class MyVector {
@@ -22,7 +27,7 @@ private:
     size_t cap;     // Dung luong vung nho da cap phat
 
     /**
-     * @brief Mo rong dung luong mang dong khi day
+     * @brief Mo rong dung luong mang dong khi day (nhan doi dung luong)
      */
     void reserve(size_t newCap) {
         if (newCap <= cap) return;
@@ -35,15 +40,82 @@ private:
         cap = newCap;
     }
 
-public:
     /**
-     * @brief Constructor mac dinh
+     * @brief Hoan doi 2 phan tu
      */
-    MyVector() : data(nullptr), count(0), cap(0) {}
+    static void swapElem(T& a, T& b) {
+        T tmp = a;
+        a = b;
+        b = tmp;
+    }
 
     /**
-     * @brief Copy Constructor (Sao chep sau - Deep Copy)
+     * @brief Thuat toan QuickSort tang dan - Do phuc tap trung binh O(n log n)
+     * Su dung phan hoach Hoare voi chot (pivot) o giua mang
      */
+    void quickSortAsc(int left, int right) {
+        int i = left, j = right;
+        T pivot = data[left + (right - left) / 2];
+        while (i <= j) {
+            while (pivot > data[i]) i++;
+            while (data[j] > pivot) j--;
+            if (i <= j) {
+                swapElem(data[i], data[j]);
+                i++;
+                j--;
+            }
+        }
+        if (left < j) quickSortAsc(left, j);
+        if (i < right) quickSortAsc(i, right);
+    }
+
+    /**
+     * @brief Thuat toan QuickSort giam dan - Do phuc tap trung binh O(n log n)
+     */
+    void quickSortDesc(int left, int right) {
+        int i = left, j = right;
+        T pivot = data[left + (right - left) / 2];
+        while (i <= j) {
+            while (pivot < data[i]) i++;
+            while (data[j] < pivot) j--;
+            if (i <= j) {
+                swapElem(data[i], data[j]);
+                i++;
+                j--;
+            }
+        }
+        if (left < j) quickSortDesc(left, j);
+        if (i < right) quickSortDesc(i, right);
+    }
+
+    /**
+     * @brief Thuat toan MergeSort O(n log n) on dinh (Stable Sort) voi ham so sanh Compare
+     */
+    template <typename Compare>
+    void mergeSort(size_t left, size_t right, T* aux, Compare comp) {
+        if (left >= right) return;
+        size_t mid = left + (right - left) / 2;
+        mergeSort(left, mid, aux, comp);
+        mergeSort(mid + 1, right, aux, comp);
+
+        size_t i = left, j = mid + 1, k = left;
+        while (i <= mid && j <= right) {
+            if (!comp(data[j], data[i])) {
+                aux[k++] = data[i++];
+            } else {
+                aux[k++] = data[j++];
+            }
+        }
+        while (i <= mid) aux[k++] = data[i++];
+        while (j <= right) aux[k++] = data[j++];
+        for (size_t idx = left; idx <= right; ++idx) {
+            data[idx] = aux[idx];
+        }
+    }
+
+public:
+    MyVector() : data(nullptr), count(0), cap(0) {}
+
     MyVector(const MyVector<T>& other) : data(nullptr), count(0), cap(0) {
         if (other.count > 0) {
             reserve(other.count);
@@ -54,9 +126,6 @@ public:
         }
     }
 
-    /**
-     * @brief Toan tu gan sao chep (Copy Assignment Operator)
-     */
     MyVector<T>& operator=(const MyVector<T>& other) {
         if (this != &other) {
             clear();
@@ -71,9 +140,6 @@ public:
         return *this;
     }
 
-    /**
-     * @brief Destructor giai phong vung nho dong
-     */
     ~MyVector() {
         if (data) {
             delete[] data;
@@ -83,9 +149,6 @@ public:
         cap = 0;
     }
 
-    /**
-     * @brief Them mot phan tu vao cuoi danh sach
-     */
     void push_back(const T& item) {
         if (count >= cap) {
             size_t nextCap = (cap == 0) ? 8 : (cap * 2);
@@ -94,9 +157,6 @@ public:
         data[count++] = item;
     }
 
-    /**
-     * @brief Xoa phan tu tai vi tri con tro iterator (tuong thich cu phap erase)
-     */
     T* erase(T* pos) {
         if (!data || pos < data || pos >= data + count) return end();
         size_t idx = (size_t)(pos - data);
@@ -107,9 +167,6 @@ public:
         return data + idx;
     }
 
-    /**
-     * @brief Xoa phan tu theo chi so index
-     */
     void removeAt(size_t index) {
         if (index >= count) return;
         for (size_t i = index; i + 1 < count; ++i) {
@@ -118,9 +175,6 @@ public:
         count--;
     }
 
-    /**
-     * @brief Xoa toan bo phan tu trong danh sach
-     */
     void clear() {
         if (data) {
             delete[] data;
@@ -130,78 +184,231 @@ public:
         cap = 0;
     }
 
-    /**
-     * @brief Lay so luong phan tu hien co
-     */
     size_t size() const { return count; }
-
-    /**
-     * @brief Kiem tra danh sach rong
-     */
     bool empty() const { return count == 0; }
 
-    /**
-     * @brief Nap chong toan tu truy cap theo chi so []
-     */
     T& operator[](size_t index) { return data[index]; }
     const T& operator[](size_t index) const { return data[index]; }
 
-    /**
-     * @brief Cac phuong thuc Iterator ho tro duyet range-based for
-     */
     T* begin() { return data; }
     T* end() { return data + count; }
     const T* begin() const { return data; }
     const T* end() const { return data + count; }
 
     /**
-     * @brief Sap xep tang dan su dung toan tu > da nap chong tren T
+     * @brief Sap xep tang dan bang QuickSort O(n log n) su dung toan tu > cua T
      */
     void sortAscending() {
         if (count < 2) return;
-        for (size_t i = 0; i + 1 < count; ++i) {
-            for (size_t j = i + 1; j < count; ++j) {
-                if (data[i] > data[j]) {
-                    T tmp = data[i];
-                    data[i] = data[j];
-                    data[j] = tmp;
-                }
-            }
-        }
+        quickSortAsc(0, (int)count - 1);
     }
 
     /**
-     * @brief Sap xep giam dan su dung toan tu < da nap chong tren T
+     * @brief Sap xep giam dan bang QuickSort O(n log n) su dung toan tu < cua T
      */
     void sortDescending() {
         if (count < 2) return;
-        for (size_t i = 0; i + 1 < count; ++i) {
-            for (size_t j = i + 1; j < count; ++j) {
-                if (data[i] < data[j]) {
-                    T tmp = data[i];
-                    data[i] = data[j];
-                    data[j] = tmp;
-                }
-            }
-        }
+        quickSortDesc(0, (int)count - 1);
     }
 
     /**
-     * @brief Sap xep tuy chinh voi ham/functor so sanh Compare
+     * @brief Sap xep tuy chinh bang MergeSort O(n log n) on dinh (Stable Sort)
      */
     template <typename Compare>
     void sort(Compare comp) {
         if (count < 2) return;
-        for (size_t i = 0; i + 1 < count; ++i) {
-            for (size_t j = i + 1; j < count; ++j) {
-                if (comp(data[j], data[i])) {
-                    T tmp = data[i];
-                    data[i] = data[j];
-                    data[j] = tmp;
+        T* aux = new T[count];
+        mergeSort(0, count - 1, aux, comp);
+        delete[] aux;
+    }
+
+    /**
+     * @brief Thuat toan Tim kiem nhi phan (Binary Search) - Do phuc tap O(log n)
+     * Ap dung tren mang da sap xep tang dan theo khoa trich xuat boi getKey(elem).
+     * @return Chi so phan tu neu tim thay, hoac -1 neu khong tim thay.
+     */
+    template <typename Key, typename KeyExtractor>
+    int binarySearch(const Key& targetKey, KeyExtractor getKey) const {
+        int left = 0;
+        int right = (int)count - 1;
+        while (left <= right) {
+            int mid = left + (right - left) / 2;
+            Key midKey = getKey(data[mid]);
+            if (midKey == targetKey) return mid;
+            if (midKey < targetKey) left = mid + 1;
+            else right = mid - 1;
+        }
+        return -1;
+    }
+};
+
+// =====================================================================
+// 2. CAU TRUC DU LIEU 2: BANG BAM NOI KET MYHASHMAP<V>
+//    (HASH TABLE VOI SEPARATE CHAINING BANG DANH SACH LIEN KET DON)
+//    - Ham bam FNV-1a 32-bit tren chuoi ky tu (string key)
+//    - Do phuc tap tra cuu / them / xoa trung binh: O(1)
+// =====================================================================
+
+template <typename V>
+class MyHashMap {
+private:
+    struct HashNode {
+        string key;
+        V value;
+        HashNode* next; // Con tro danh sach lien ket don giai quyet dung do (Separate Chaining)
+        HashNode(const string& k, const V& v, HashNode* n = nullptr)
+            : key(k), value(v), next(n) {}
+    };
+
+    HashNode** buckets;     // Mang dong cac con tro dau danh sach lien ket
+    size_t bucketCount;     // So luong bucket hien tai
+    size_t itemCount;       // So phan tu dang luu trong bang bam
+
+    /**
+     * @brief Ham bam FNV-1a (Fowler-Noll-Vo) cho chuoi string - Phan bo deu, it dung do
+     */
+    size_t hashFunc(const string& key) const {
+        unsigned int h = 2166136261u;
+        for (size_t i = 0; i < key.size(); ++i) {
+            h ^= (unsigned char)key[i];
+            h *= 16777619u;
+        }
+        return (size_t)(h % bucketCount);
+    }
+
+    /**
+     * @brief Tu dong nhan doi so bucket va bam lai (Rehash) khi he so tai > 0.75
+     */
+    void rehash(size_t newBucketCount) {
+        HashNode** newBuckets = new HashNode*[newBucketCount];
+        for (size_t i = 0; i < newBucketCount; ++i) newBuckets[i] = nullptr;
+
+        for (size_t i = 0; i < bucketCount; ++i) {
+            HashNode* cur = buckets[i];
+            while (cur) {
+                HashNode* nxt = cur->next;
+                unsigned int h = 2166136261u;
+                for (size_t c = 0; c < cur->key.size(); ++c) {
+                    h ^= (unsigned char)cur->key[c];
+                    h *= 16777619u;
                 }
+                size_t idx = (size_t)(h % newBucketCount);
+                cur->next = newBuckets[idx];
+                newBuckets[idx] = cur;
+                cur = nxt;
+            }
+        }
+        delete[] buckets;
+        buckets = newBuckets;
+        bucketCount = newBucketCount;
+    }
+
+public:
+    MyHashMap(size_t initBuckets = 32) : bucketCount(initBuckets), itemCount(0) {
+        if (bucketCount < 8) bucketCount = 8;
+        buckets = new HashNode*[bucketCount];
+        for (size_t i = 0; i < bucketCount; ++i) buckets[i] = nullptr;
+    }
+
+    MyHashMap(const MyHashMap<V>& other) : bucketCount(other.bucketCount), itemCount(0) {
+        buckets = new HashNode*[bucketCount];
+        for (size_t i = 0; i < bucketCount; ++i) buckets[i] = nullptr;
+        for (size_t i = 0; i < other.bucketCount; ++i) {
+            for (HashNode* cur = other.buckets[i]; cur != nullptr; cur = cur->next) {
+                put(cur->key, cur->value);
             }
         }
     }
+
+    MyHashMap<V>& operator=(const MyHashMap<V>& other) {
+        if (this != &other) {
+            clear();
+            for (size_t i = 0; i < other.bucketCount; ++i) {
+                for (HashNode* cur = other.buckets[i]; cur != nullptr; cur = cur->next) {
+                    put(cur->key, cur->value);
+                }
+            }
+        }
+        return *this;
+    }
+
+    ~MyHashMap() {
+        clear();
+        delete[] buckets;
+    }
+
+    /**
+     * @brief Them hoac cap nhat cap (key, value) - Do phuc tap trung binh O(1)
+     */
+    void put(const string& key, const V& value) {
+        if ((itemCount + 1) * 4 > bucketCount * 3) {
+            rehash(bucketCount * 2);
+        }
+        size_t idx = hashFunc(key);
+        for (HashNode* cur = buckets[idx]; cur != nullptr; cur = cur->next) {
+            if (cur->key == key) {
+                cur->value = value;
+                return;
+            }
+        }
+        buckets[idx] = new HashNode(key, value, buckets[idx]);
+        itemCount++;
+    }
+
+    /**
+     * @brief Tra cuu gia tri theo key - Do phuc tap trung binh O(1)
+     */
+    bool get(const string& key, V& outValue) const {
+        size_t idx = hashFunc(key);
+        for (HashNode* cur = buckets[idx]; cur != nullptr; cur = cur->next) {
+            if (cur->key == key) {
+                outValue = cur->value;
+                return true;
+            }
+        }
+        return false;
+    }
+
+    bool contains(const string& key) const {
+        V dummy;
+        return get(key, dummy);
+    }
+
+    /**
+     * @brief Xoa phan tu theo key khoi danh sach lien ket trong bucket - O(1)
+     */
+    bool remove(const string& key) {
+        size_t idx = hashFunc(key);
+        HashNode* cur = buckets[idx];
+        HashNode* prev = nullptr;
+        while (cur) {
+            if (cur->key == key) {
+                if (prev) prev->next = cur->next;
+                else buckets[idx] = cur->next;
+                delete cur;
+                itemCount--;
+                return true;
+            }
+            prev = cur;
+            cur = cur->next;
+        }
+        return false;
+    }
+
+    void clear() {
+        for (size_t i = 0; i < bucketCount; ++i) {
+            HashNode* cur = buckets[i];
+            while (cur) {
+                HashNode* nxt = cur->next;
+                delete cur;
+                cur = nxt;
+            }
+            buckets[i] = nullptr;
+        }
+        itemCount = 0;
+    }
+
+    size_t size() const { return itemCount; }
 };
 
 // =====================================================================

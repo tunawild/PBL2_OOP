@@ -10,9 +10,12 @@ using namespace std;
 
 class UserManager {
 private:
-    MyVector<Admin> admins;         // Danh sach quan tri vien (Template MyVector)
-    MyVector<Customer> customers;   // Danh sach khach hang (Template MyVector)
-    User* loggedInUser;             // Con tro toi nguoi dung hien dang dang nhap
+    MyVector<Admin> admins;             // Danh sach quan tri vien (CTDL Mang dong MyVector)
+    MyVector<Customer> customers;       // Danh sach khach hang (CTDL Mang dong MyVector)
+    MyHashMap<size_t> customerIdIndex;  // CTDL Bang bam (Hash Table) anh xa ID -> chi so trong customers O(1)
+    User* loggedInUser;                 // Con tro toi nguoi dung hien dang dang nhap
+
+    void rebuildCustomerIndex();
 
 public:
     UserManager();
@@ -57,8 +60,13 @@ public:
 
 class StationManager {
 private:
-    MyVector<ChargingStation> stations; // Danh sach cac tram sac dien (Template MyVector)
-    MyVector<SwapStation> swapStations; // Danh sach cac tram/tu doi pin xe may (Template MyVector)
+    MyVector<ChargingStation> stations; // Danh sach cac tram sac dien (CTDL Mang dong MyVector)
+    MyVector<SwapStation> swapStations; // Danh sach cac tram/tu doi pin xe may (CTDL Mang dong MyVector)
+    MyHashMap<size_t> stationIdIndex;   // CTDL Bang bam anh xa stationId -> chi so trong stations O(1)
+    MyHashMap<size_t> swapIdIndex;      // CTDL Bang bam anh xa swapStationId -> chi so trong swapStations O(1)
+
+    void rebuildStationIndex();
+    void rebuildSwapIndex();
 
 public:
     StationManager();
@@ -103,9 +111,12 @@ public:
 
 class SessionManager {
 private:
-    MyVector<ChargingSession> sessions; // Danh sach toan bo phien sac / doi pin (Template MyVector)
-    MyVector<Invoice> invoices;         // Danh sach toan bo hoa don (Template MyVector) - luon giu thu tu goc
+    MyVector<ChargingSession> sessions; // Danh sach toan bo phien sac / doi pin (CTDL Mang dong MyVector)
+    MyVector<Invoice> invoices;         // Danh sach toan bo hoa don (CTDL Mang dong MyVector) - luon giu thu tu goc
+    MyHashMap<size_t> sessionIdIndex;   // CTDL Bang bam anh xa sessionId -> chi so trong sessions O(1)
     int invoiceSortMode;                // Che do sap xep hien thi: 0 goc, 1/2 tien tang/giam, 3/4 ngay tang/giam
+
+    void rebuildSessionIndex();
 
 public:
     SessionManager();
