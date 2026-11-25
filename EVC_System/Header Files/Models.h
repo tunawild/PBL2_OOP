@@ -412,6 +412,151 @@ public:
 };
 
 // =====================================================================
+// 3. CAU TRUC DU LIEU 3: HANG DOI VONG MYQUEUE<T>
+//    (CIRCULAR QUEUE / RING BUFFER - CO CHE FIFO O(1))
+//    - Su dung 2 chi so head va tail xoay vong theo modulo (% cap)
+//    - Do phuc tap enqueue (them cuoi), dequeue (lay dau), front: O(1)
+// =====================================================================
+
+template <typename T>
+class MyQueue {
+private:
+    T* buffer;      // Vung nho mang dong luu phan tu
+    size_t head;    // Chi so phan tu dau hang doi
+    size_t tail;    // Chi so vi tri chen tiep theo o cuoi hang doi
+    size_t count;   // So phan tu hien co
+    size_t cap;     // Suc chua hien tai cua ring buffer
+
+    void grow(size_t newCap) {
+        if (newCap <= cap) return;
+        T* newBuf = new T[newCap];
+        for (size_t i = 0; i < count; ++i) {
+            newBuf[i] = buffer[(head + i) % cap];
+        }
+        if (buffer) delete[] buffer;
+        buffer = newBuf;
+        head = 0;
+        tail = count;
+        cap = newCap;
+    }
+
+public:
+    MyQueue(size_t initCap = 16) : buffer(nullptr), head(0), tail(0), count(0), cap(0) {
+        if (initCap < 4) initCap = 4;
+        grow(initCap);
+    }
+
+    MyQueue(const MyQueue<T>& other) : buffer(nullptr), head(0), tail(0), count(0), cap(0) {
+        if (other.cap > 0) {
+            grow(other.cap);
+            for (size_t i = 0; i < other.count; ++i) {
+                buffer[i] = other.buffer[(other.head + i) % other.cap];
+            }
+            count = other.count;
+            head = 0;
+            tail = count % cap;
+        }
+    }
+
+    MyQueue<T>& operator=(const MyQueue<T>& other) {
+        if (this != &other) {
+            clear();
+            if (other.count > 0) {
+                if (cap < other.cap) grow(other.cap);
+                for (size_t i = 0; i < other.count; ++i) {
+                    buffer[i] = other.buffer[(other.head + i) % other.cap];
+                }
+                count = other.count;
+                head = 0;
+                tail = count % cap;
+            }
+        }
+        return *this;
+    }
+
+    ~MyQueue() {
+        if (buffer) delete[] buffer;
+    }
+
+    /**
+     * @brief Them phan tu vao cuoi hang doi (FIFO) - Do phuc tap O(1) amortized
+     */
+    void enqueue(const T& item) {
+        if (count >= cap) {
+            grow(cap == 0 ? 8 : cap * 2);
+        }
+        buffer[tail] = item;
+        tail = (tail + 1) % cap;
+        count++;
+    }
+
+    /**
+     * @brief Lay va xoa phan tu o dau hang doi (FIFO) - Do phuc tap O(1)
+     */
+    bool dequeue(T& outItem) {
+        if (count == 0) return false;
+        outItem = buffer[head];
+        head = (head + 1) % cap;
+        count--;
+        return true;
+    }
+
+    T& front() { return buffer[head]; }
+    const T& front() const { return buffer[head]; }
+
+    bool empty() const { return count == 0; }
+    size_t size() const { return count; }
+
+    void clear() {
+        head = 0;
+        tail = 0;
+        count = 0;
+    }
+};
+
+// =====================================================================
+// 4. THUAT TOAN DOI SANH CHUOI BOYER-MOORE-HORSPOOL (BMH)
+//    - Su dung bang dich chuyen ky tu xau (Bad-Character Shift Table 256 byte)
+//    - Tim kiem chuoi con khong phan biet hoa thuong voi toc do trung binh O(N / M)
+// =====================================================================
+
+namespace Algorithm {
+
+    inline unsigned char toLowerAscii(unsigned char c) {
+        return (c >= 'A' && c <= 'Z') ? (unsigned char)(c + ('a' - 'A')) : c;
+    }
+
+    /**
+     * @brief Thuat toan Boyer-Moore-Horspool (BMH) tim pattern trong text (khong phan biet hoa/thuong).
+     * Nhay coc qua cac ky tu khong khop nho bang dich chuyen shift[256].
+     */
+    inline bool containsBMH(const string& text, const string& pattern) {
+        size_t n = text.size();
+        size_t m = pattern.size();
+        if (m == 0) return true;
+        if (n < m) return false;
+
+        size_t shift[256];
+        for (size_t i = 0; i < 256; ++i) shift[i] = m;
+        for (size_t i = 0; i + 1 < m; ++i) {
+            shift[toLowerAscii((unsigned char)pattern[i])] = m - 1 - i;
+        }
+
+        size_t idx = 0;
+        while (idx <= n - m) {
+            size_t j = m;
+            while (j > 0 && toLowerAscii((unsigned char)text[idx + j - 1]) ==
+                            toLowerAscii((unsigned char)pattern[j - 1])) {
+                j--;
+            }
+            if (j == 0) return true; // Tim thay chuoi con tai vi tri idx
+            idx += shift[toLowerAscii((unsigned char)text[idx + m - 1])];
+        }
+        return false;
+    }
+}
+
+// =====================================================================
 // ENUM DINH NGHIA CAC KIEU DU LIEU CO SO
 // =====================================================================
 

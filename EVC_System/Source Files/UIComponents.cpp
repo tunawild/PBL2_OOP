@@ -529,7 +529,8 @@ int Dialog(const string& title, const string& message, const string& okLabel,
 
 Table::Table(Rectangle a, const TableColumn* c, int n, float rh)
     : area(a), cols(c), nCols(n > 16 ? 16 : n), rowH(rh), headerH(S(48.0f)),
-      sortCol(-1), sortState(0), rowCount(0), scrollPtr(nullptr), body{ 0, 0, 0, 0 }
+      sortCol(-1), sortState(0), rowCount(0), firstRow(0), lastRow(-1),
+      scrollPtr(nullptr), body{ 0, 0, 0, 0 }
 {
     float pad = S(16.0f);
     float usable = area.width - 2.0f * pad - S(8.0f);
@@ -573,9 +574,19 @@ void Table::Begin(int rows, float& scroll) {
     ScrollArea(body, (float)rowCount * rowH + 8.0f, scroll);
     BeginClip(Rectangle{ body.x, body.y, body.width - S(8.0f), body.height });
 
+    // O(k) Viewport Culling: Tinh truc tiep khoang dong [firstRow, lastRow] nam trong khung nhin
+    if (rowCount > 0 && rowH > 0.0f) {
+        firstRow = (int)floorf((scroll - 4.0f - rowH) / rowH);
+        if (firstRow < 0) firstRow = 0;
+        lastRow = (int)ceilf((scroll + body.height) / rowH);
+        if (lastRow >= rowCount) lastRow = rowCount - 1;
+    } else {
+        firstRow = 0;
+        lastRow = -1;
+    }
+
     Vector2 m = GetMousePosition();
-    for (int r = 0; r < rowCount; ++r) {
-        if (!IsRowVisible(r)) continue;
+    for (int r = firstRow; r <= lastRow; ++r) {
         float y = body.y + 4.0f + r * rowH - scroll;
         Rectangle rr = { body.x, y, body.width - S(8.0f), rowH };
         Color bg = (r % 2 == 0) ? SURFACE : SURFACE_ALT;
@@ -586,9 +597,7 @@ void Table::Begin(int rows, float& scroll) {
 }
 
 bool Table::IsRowVisible(int row) const {
-    float s = scrollPtr ? *scrollPtr : 0.0f;
-    float y = body.y + 4.0f + row * rowH - s;
-    return (y + rowH >= body.y) && (y <= body.y + body.height);
+    return row >= firstRow && row <= lastRow;
 }
 
 Rectangle Table::CellRect(int row, int col) const {
@@ -620,34 +629,57 @@ void Table::End() {
 // THONG BAO TOAST (THE TRANG, THANH MAU BEN TRAI + ICON TRON, GIONG HINH MAU)
 // =====================================================================
 
-ToastManager::ToastManager() : message(""), type(TOAST_INFO), startTime(0.0), duration(3.8), active(false) {}
+ToastManager::ToastManager() : current{ "", TOAST_INFO, 3.8 }, startTime(0.0), active(false) {}
 
 void ToastManager::Show(const string& msg, ToastType t, double dur) {
-    message = msg;
-    type = t;
-    duration = dur;
-    startTime = GetTime();
-    active = true;
+    ToastItem item = { msg, t, dur };
+    if (!active && queue.empty()) {
+        current = item;
+        startTime = GetTime();
+        active = true;
+    } else {
+        if (active && current.message == msg && current.type == t) {
+            startTime = GetTime();
+            current.duration = dur;
+        } else if (queue.size() < 4) {
+            queue.enqueue(item);
+        }
+    }
 }
 
 void ToastManager::Draw() {
-    if (!active || message.empty()) return;
+    if (!active) {
+        if (queue.dequeue(current)) {
+            startTime = GetTime();
+            active = true;
+        } else {
+            return;
+        }
+    }
     double el = GetTime() - startTime;
-    if (el > duration) { active = false; return; }
+    if (el > current.duration) {
+        if (queue.dequeue(current)) {
+            startTime = GetTime();
+            el = 0.0;
+        } else {
+            active = false;
+            return;
+        }
+    }
     float a = 1.0f;
-    if (el > duration - 0.40) a = (float)((duration - el) / 0.40);
+    if (el > current.duration - 0.40) a = (float)((current.duration - el) / 0.40);
 
     float sw = (float)GetScreenWidth();
     float sh = (float)GetScreenHeight();
     float fs = S(15.5f);
     float maxTextW = fminf(S(460.0f), sw - S(140.0f));
-    string shown = TextFit(message, maxTextW, fs, BOLD);
+    string shown = TextFit(current.message, maxTextW, fs, BOLD);
     float w = fmaxf(S(290.0f), TextWidth(shown, fs, BOLD) + S(82.0f));
     float h = S(58.0f);
     float x = sw - w - S(24.0f);
     float y = sh - h - S(18.0f) + (1.0f - a) * S(16.0f);
 
-    Color accent = (type == TOAST_SUCCESS) ? SUCCESS : (type == TOAST_ERROR ? DANGER : PRIMARY);
+    Color accent = (current.type == TOAST_SUCCESS) ? SUCCESS : (current.type == TOAST_ERROR ? DANGER : PRIMARY);
     unsigned char al = (unsigned char)(255 * a);
     Rectangle r = { x, y, w, h };
 
@@ -661,11 +693,11 @@ void ToastManager::Draw() {
     float cx = x + S(28.0f), cy = y + h / 2.0f;
     DrawCircle((int)cx, (int)cy, S(13.0f), WithAlpha(accent, al));
     Color whiteAl = Color{ 255, 255, 255, al };
-    if (type == TOAST_SUCCESS) {
+    if (current.type == TOAST_SUCCESS) {
         DrawLineEx(Vector2{ cx - S(5.0f), cy }, Vector2{ cx - S(1.5f), cy + S(4.0f) }, S(2.4f), whiteAl);
         DrawLineEx(Vector2{ cx - S(1.5f), cy + S(4.0f) }, Vector2{ cx + S(5.5f), cy - S(4.0f) }, S(2.4f), whiteAl);
     } else {
-        TextCenteredIn(type == TOAST_ERROR ? "!" : "i", Rectangle{ cx - S(13), cy - S(13), S(26), S(26) }, S(16.0f), whiteAl, BOLD);
+        TextCenteredIn(current.type == TOAST_ERROR ? "!" : "i", Rectangle{ cx - S(13), cy - S(13), S(26), S(26) }, S(16.0f), whiteAl, BOLD);
     }
     Text(shown, x + S(50.0f), y + (h - fs) / 2.0f - 1.0f, fs, WithAlpha(TEXT, al), BOLD);
 }

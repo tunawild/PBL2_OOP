@@ -1,5 +1,6 @@
 #pragma once
 #include "Theme.h"
+#include "Models.h"
 #include <string>
 
 using namespace std;
@@ -81,6 +82,8 @@ namespace UI {
         void SetSortIndicator(int col, int state);
         void Begin(int rowCount, float& scroll);
         bool IsRowVisible(int row) const;
+        int FirstVisibleRow() const { return firstRow; }
+        int LastVisibleRow() const { return lastRow; }
         Rectangle CellRect(int row, int col) const;
         void Cell(int row, int col, const string& text, Color c = Theme::TEXT,
                   Theme::FontWeight w = Theme::REGULAR, float fs = 15.0f);
@@ -98,12 +101,20 @@ namespace UI {
         int sortCol;
         int sortState;
         int rowCount;
+        int firstRow;
+        int lastRow;
         float* scrollPtr;
         Rectangle body;
     };
 
-    // --- Thong bao toast (the trang vien mau ben trai + icon tron, giong mau tham chieu) ---
+    // --- Thong bao toast (su dung MyQueue<ToastItem> FIFO Ring Buffer) ---
     enum ToastType { TOAST_SUCCESS, TOAST_ERROR, TOAST_INFO };
+
+    struct ToastItem {
+        string message;
+        ToastType type;
+        double duration;
+    };
 
     class ToastManager {
     public:
@@ -111,10 +122,9 @@ namespace UI {
         void Show(const string& msg, ToastType type, double duration = 3.8);
         void Draw();
     private:
-        string message;
-        ToastType type;
+        MyQueue<ToastItem> queue;
+        ToastItem current;
         double startTime;
-        double duration;
         bool active;
     };
 }

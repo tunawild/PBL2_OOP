@@ -48,8 +48,17 @@ UserManager::UserManager() : loggedInUser(nullptr) {}
 
 void UserManager::rebuildCustomerIndex() {
     customerIdIndex.clear();
+    customerUserIndex.clear();
     for (size_t i = 0; i < customers.size(); ++i) {
         customerIdIndex.put(customers[i].getId(), i);
+        customerUserIndex.put(customers[i].getUsername(), i);
+    }
+}
+
+void UserManager::rebuildAdminIndex() {
+    adminUserIndex.clear();
+    for (size_t i = 0; i < admins.size(); ++i) {
+        adminUserIndex.put(admins[i].getUsername(), i);
     }
 }
 
@@ -57,6 +66,8 @@ void UserManager::loadData() {
     admins.clear();
     customers.clear();
     customerIdIndex.clear();
+    customerUserIndex.clear();
+    adminUserIndex.clear();
 
     // --- Doc tep admins.csv ---
     ifstream fa("Data/admins.csv");
@@ -99,6 +110,7 @@ void UserManager::loadData() {
                     t[5], t[6], cap, bal, batPct, vType
                 ));
                 customerIdIndex.put(t[0], customers.size() - 1);
+                customerUserIndex.put(t[1], customers.size() - 1);
             }
         }
         fc.close();
@@ -144,11 +156,10 @@ bool UserManager::adminIdExists(const string& id) const {
 
 bool UserManager::addAdmin(const Admin& a) {
     if (a.getId().empty() || adminIdExists(a.getId())) return false;
-    for (const auto& x : admins) {
-        if (x.getUsername() == a.getUsername()) return false;
-    }
+    if (adminUserIndex.contains(a.getUsername())) return false;
     string loggedInId = (loggedInUser && loggedInUser->getRole() == ROLE_ADMIN) ? loggedInUser->getId() : "";
     admins.push_back(a);
+    adminUserIndex.put(a.getUsername(), admins.size() - 1);
     // MyVector co the cap phat lai vung nho => cap nhat lai con tro nguoi dung dang dang nhap
     if (!loggedInId.empty()) {
         for (auto& x : admins) {
@@ -159,20 +170,35 @@ bool UserManager::addAdmin(const Admin& a) {
 }
 
 bool UserManager::login(const string& username, const string& password) {
+    // Tra cuu O(1) qua Bang bam adminUserIndex va customerUserIndex
+    size_t idx = 0;
+    if (adminUserIndex.get(username, idx) && idx < admins.size() && admins[idx].getUsername() == username) {
+        if (admins[idx].checkPassword(password)) {
+            loggedInUser = &admins[idx];
+            return true;
+        }
+    }
+    if (customerUserIndex.get(username, idx) && idx < customers.size() && customers[idx].getUsername() == username) {
+        if (customers[idx].checkPassword(password)) {
+            loggedInUser = &customers[idx];
+            return true;
+        }
+    }
+    // Fallback O(n) neu chi muc can dong bo
     for (auto& a : admins) {
         if (a.getUsername() == username && a.checkPassword(password)) {
+            rebuildAdminIndex();
             loggedInUser = &a;
             return true;
         }
     }
-
     for (auto& c : customers) {
         if (c.getUsername() == username && c.checkPassword(password)) {
+            rebuildCustomerIndex();
             loggedInUser = &c;
             return true;
         }
     }
-
     return false;
 }
 
@@ -208,6 +234,7 @@ void UserManager::addCustomer(const Customer& c) {
     string loggedInId = (loggedInUser && loggedInUser->getRole() == ROLE_CUSTOMER) ? loggedInUser->getId() : "";
     customers.push_back(c);
     customerIdIndex.put(c.getId(), customers.size() - 1);
+    customerUserIndex.put(c.getUsername(), customers.size() - 1);
     if (!loggedInId.empty()) {
         loggedInUser = getCustomerById(loggedInId);
     }
@@ -254,11 +281,9 @@ bool UserManager::deleteCustomer(const string& id) {
 }
 
 bool UserManager::usernameExists(const string& username) {
-    for (auto& a : admins) {
-        if (a.getUsername() == username) return true;
-    }
-    for (auto& c : customers) {
-        if (c.getUsername() == username) return true;
+    // Kiem tra trung username O(1) qua Bang bam
+    if (adminUserIndex.contains(username) || customerUserIndex.contains(username)) {
+        return true;
     }
     return false;
 }
@@ -662,12 +687,25 @@ int StationManager::getPortsByStatus(PortStatus status) const {
 // CAI DAT LOP SESSION MANAGER
 // =====================================================================
 
-SessionManager::SessionManager() : invoiceSortMode(0) {}
+SessionManager::SessionManager()
+    : cachedTotalRevenue(0.0f), cachedTotalEnergy(0.0f), invoiceSortMode(0),
+      cachedSortMode(-1), displayCacheDirty(true) {}
 
 void SessionManager::rebuildSessionIndex() {
     sessionIdIndex.clear();
+    activeCustIndex.clear();
+    stationKWhMap.clear();
+    cachedTotalEnergy = 0.0f;
     for (size_t i = 0; i < sessions.size(); ++i) {
         sessionIdIndex.put(sessions[i].getSessionId(), i);
+        if (sessions[i].getIsActive()) {
+            activeCustIndex.put(sessions[i].getCustomerId(), i);
+        }
+        float e = sessions[i].getEnergyKWh();
+        cachedTotalEnergy += e;
+        float curSt = 0.0f;
+        stationKWhMap.get(sessions[i].getStationId(), curSt);
+        stationKWhMap.put(sessions[i].getStationId(), curSt + e);
     }
 }
 
@@ -675,6 +713,11 @@ void SessionManager::loadData() {
     sessions.clear();
     invoices.clear();
     sessionIdIndex.clear();
+    activeCustIndex.clear();
+    stationKWhMap.clear();
+    cachedTotalRevenue = 0.0f;
+    cachedTotalEnergy = 0.0f;
+    displayCacheDirty = true;
 
     ifstream fs("Data/sessions.csv");
     if (fs.is_open()) {
@@ -690,11 +733,11 @@ void SessionManager::loadData() {
                 ses.setCost(stof(t[7]));
                 ses.setIsActive(stoi(t[8]) != 0);
                 sessions.push_back(ses);
-                sessionIdIndex.put(t[0], sessions.size() - 1);
             }
         }
         fs.close();
     }
+    rebuildSessionIndex();
 
     ifstream fi("Data/invoices.csv");
     if (fi.is_open()) {
@@ -704,12 +747,14 @@ void SessionManager::loadData() {
             if (line.empty()) continue;
             MyVector<string> t = split(line, '|');
             if (t.size() >= 5) {
-                invoices.push_back(Invoice(t[0], t[1], t[2], stof(t[3]), stoll(t[4])));
+                float amt = stof(t[3]);
+                invoices.push_back(Invoice(t[0], t[1], t[2], amt, stoll(t[4])));
+                cachedTotalRevenue += amt;
             }
         }
         fi.close();
     }
-    // Khoi phuc thu tu chuan theo thoi gian lap (file cu co the da bi xao tron do sap xep truoc day)
+    // Khoi phuc thu tu chuan theo thoi gian lap bang MergeSort O(n log n) on dinh
     invoices.sort([](const Invoice& a, const Invoice& b) {
         return a.getDate() < b.getDate();
     });
@@ -769,8 +814,18 @@ ChargingSession* SessionManager::getSessionById(const string& sessionId) {
 }
 
 ChargingSession* SessionManager::getActiveSession(const string& customerId) {
-    for (auto& s : sessions) {
-        if (s.getIsActive() && s.getCustomerId() == customerId) return &s;
+    // Tra cuu O(1) qua Bang bam activeCustIndex
+    size_t idx = 0;
+    if (activeCustIndex.get(customerId, idx) && idx < sessions.size()) {
+        if (sessions[idx].getIsActive() && sessions[idx].getCustomerId() == customerId) {
+            return &sessions[idx];
+        }
+    }
+    for (size_t i = 0; i < sessions.size(); ++i) {
+        if (sessions[i].getIsActive() && sessions[i].getCustomerId() == customerId) {
+            activeCustIndex.put(customerId, i);
+            return &sessions[i];
+        }
     }
     return nullptr;
 }
@@ -801,11 +856,19 @@ MyVector<Invoice> SessionManager::getInvoicesByCustomer(const string& customerId
 
 void SessionManager::sortInvoicesByAmount(bool ascending) {
     // Chi ghi nhan che do sap xep; mang goc (dung de luu file) KHONG bi thay doi
-    invoiceSortMode = ascending ? 1 : 2;
+    int nextMode = ascending ? 1 : 2;
+    if (invoiceSortMode != nextMode) {
+        invoiceSortMode = nextMode;
+        displayCacheDirty = true;
+    }
 }
 
 void SessionManager::sortInvoicesByDate(bool ascending) {
-    invoiceSortMode = ascending ? 3 : 4;
+    int nextMode = ascending ? 3 : 4;
+    if (invoiceSortMode != nextMode) {
+        invoiceSortMode = nextMode;
+        displayCacheDirty = true;
+    }
 }
 
 int SessionManager::getInvoiceSortMode() const {
@@ -813,20 +876,29 @@ int SessionManager::getInvoiceSortMode() const {
 }
 
 void SessionManager::resetInvoiceSort() {
-    invoiceSortMode = 0;
+    if (invoiceSortMode != 0) {
+        invoiceSortMode = 0;
+        displayCacheDirty = true;
+    }
 }
 
 MyVector<Invoice> SessionManager::getInvoicesForDisplay() const {
-    // Sap xep tren BAN SAO de hien thi (su dung operator< / operator> cua Invoice)
-    MyVector<Invoice> res = invoices;
+    // Memoization / Dirty-Flag Cache: chi chay QuickSort / MergeSort O(n log n) DUNG 1 LAN
+    // khi du lieu hoa don thay doi hoac khi Admin doi che do sap xep; cac frame sau tra ve O(1)
+    if (!displayCacheDirty && cachedSortMode == invoiceSortMode && cachedDisplayInvoices.size() == invoices.size()) {
+        return cachedDisplayInvoices;
+    }
+    cachedDisplayInvoices = invoices;
     switch (invoiceSortMode) {
-        case 1: res.sortAscending(); break;
-        case 2: res.sortDescending(); break;
-        case 3: res.sort([](const Invoice& a, const Invoice& b) { return a.getDate() < b.getDate(); }); break;
-        case 4: res.sort([](const Invoice& a, const Invoice& b) { return a.getDate() > b.getDate(); }); break;
+        case 1: cachedDisplayInvoices.sortAscending(); break;
+        case 2: cachedDisplayInvoices.sortDescending(); break;
+        case 3: cachedDisplayInvoices.sort([](const Invoice& a, const Invoice& b) { return a.getDate() < b.getDate(); }); break;
+        case 4: cachedDisplayInvoices.sort([](const Invoice& a, const Invoice& b) { return a.getDate() > b.getDate(); }); break;
         default: break;
     }
-    return res;
+    cachedSortMode = invoiceSortMode;
+    displayCacheDirty = false;
+    return cachedDisplayInvoices;
 }
 
 bool SessionManager::startSession(const string& customerId, const string& stationId,
@@ -849,6 +921,7 @@ bool SessionManager::startSession(const string& customerId, const string& statio
         ChargingSession ses(sId, customerId, stationId, portId, time(0));
         sessions.push_back(ses);
         sessionIdIndex.put(sId, sessions.size() - 1);
+        activeCustIndex.put(customerId, sessions.size() - 1);
 
         p->setStatus(OCCUPIED);
         p->setCurrentSessionId(sId);
@@ -903,12 +976,19 @@ bool SessionManager::endSession(const string& customerId, StationManager& sm, Us
                     st->addMeterKWh(energy);
 
                     s.endSession(endT, energy, totalCost);
+                    activeCustIndex.remove(customerId);
+                    cachedTotalEnergy += energy;
+                    float curSt = 0.0f;
+                    stationKWhMap.get(s.getStationId(), curSt);
+                    stationKWhMap.put(s.getStationId(), curSt + energy);
 
                     p->setStatus(AVAILABLE);
                     p->setCurrentSessionId("");
 
                     string invId = "INV_" + to_string(time(0));
                     invoices.push_back(Invoice(invId, s.getSessionId(), customerId, totalCost, endT));
+                    cachedTotalRevenue += totalCost;
+                    displayCacheDirty = true;
                     return true;
                 }
             }
@@ -970,9 +1050,15 @@ bool SessionManager::swapBattery(const string& customerId, const string& swapSta
     ses.endSession(nowTs, energyAdded, fee);
     sessions.push_back(ses);
     sessionIdIndex.put(sId, sessions.size() - 1);
+    cachedTotalEnergy += energyAdded;
+    float curSw = 0.0f;
+    stationKWhMap.get(swapStationId, curSw);
+    stationKWhMap.put(swapStationId, curSw + energyAdded);
 
     string invId = "INV_" + to_string(nowTs);
     invoices.push_back(Invoice(invId, sId, customerId, fee, nowTs));
+    cachedTotalRevenue += fee;
+    displayCacheDirty = true;
 
     outKWh = energyAdded;
     outCost = fee;
@@ -981,29 +1067,19 @@ bool SessionManager::swapBattery(const string& customerId, const string& swapSta
 }
 
 float SessionManager::getTotalRevenue() const {
-    float sum = 0.0f;
-    for (const auto& i : invoices) {
-        sum += i.getTotalAmount();
-    }
-    return sum;
+    return cachedTotalRevenue;
 }
 
 float SessionManager::getTotalEnergyConsumed() const {
-    float sum = 0.0f;
-    for (const auto& s : sessions) {
-        sum += s.getEnergyKWh();
-    }
-    return sum;
+    return cachedTotalEnergy;
 }
 
 float SessionManager::getStationTotalKWh(const string& stationId) const {
-    float sum = 0.0f;
-    for (const auto& s : sessions) {
-        if (s.getStationId() == stationId) {
-            sum += s.getEnergyKWh();
-        }
+    float kwh = 0.0f;
+    if (stationKWhMap.get(stationId, kwh)) {
+        return kwh;
     }
-    return sum;
+    return 0.0f;
 }
 
 // =====================================================================

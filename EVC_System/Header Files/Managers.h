@@ -12,10 +12,13 @@ class UserManager {
 private:
     MyVector<Admin> admins;             // Danh sach quan tri vien (CTDL Mang dong MyVector)
     MyVector<Customer> customers;       // Danh sach khach hang (CTDL Mang dong MyVector)
-    MyHashMap<size_t> customerIdIndex;  // CTDL Bang bam (Hash Table) anh xa ID -> chi so trong customers O(1)
+    MyHashMap<size_t> customerIdIndex;  // CTDL Bang bam anh xa customerId -> chi so trong customers O(1)
+    MyHashMap<size_t> customerUserIndex;// CTDL Bang bam anh xa username -> chi so trong customers O(1)
+    MyHashMap<size_t> adminUserIndex;   // CTDL Bang bam anh xa username -> chi so trong admins O(1)
     User* loggedInUser;                 // Con tro toi nguoi dung hien dang dang nhap
 
     void rebuildCustomerIndex();
+    void rebuildAdminIndex();
 
 public:
     UserManager();
@@ -114,7 +117,16 @@ private:
     MyVector<ChargingSession> sessions; // Danh sach toan bo phien sac / doi pin (CTDL Mang dong MyVector)
     MyVector<Invoice> invoices;         // Danh sach toan bo hoa don (CTDL Mang dong MyVector) - luon giu thu tu goc
     MyHashMap<size_t> sessionIdIndex;   // CTDL Bang bam anh xa sessionId -> chi so trong sessions O(1)
+    MyHashMap<size_t> activeCustIndex;  // CTDL Bang bam anh xa customerId -> phien dang sac (isActive) O(1)
+    MyHashMap<float> stationKWhMap;     // CTDL Bang bam luu tong dien nang (kWh) theo stationId O(1)
+    float cachedTotalRevenue;           // Bo nho dem tong doanh thu O(1)
+    float cachedTotalEnergy;            // Bo nho dem tong dien nang tieu thu O(1)
     int invoiceSortMode;                // Che do sap xep hien thi: 0 goc, 1/2 tien tang/giam, 3/4 ngay tang/giam
+
+    // --- Memoization / Dirty-Flag Cache cho danh sach hoa don hien thi ---
+    mutable MyVector<Invoice> cachedDisplayInvoices;
+    mutable int cachedSortMode;
+    mutable bool displayCacheDirty;
 
     void rebuildSessionIndex();
 

@@ -44,12 +44,6 @@ static string formatTime(long long ts) {
     return string(buf);
 }
 
-static string toLower(const string& str) {
-    string res = str;
-    for (char& c : res) c = (char)tolower((unsigned char)c);
-    return res;
-}
-
 // Ve nhan trang thai cong sac theo phong cach mau tham chieu:
 // Trong = Xanh la, Dang sac = Do/Xanh, Bao tri = Cam
 static float drawPortStatusBadge(float x, float y, PortStatus st) {
@@ -1368,15 +1362,15 @@ void AppUI::DrawAdminCustomers() {
 
     // --- BANG DANH SACH KHACH HANG ---
     float tableH = (float)GetScreenHeight() - curY - S(18.0f);
-    string kw = toLower(customerSearch);
+    string kw = customerSearch;
 
     MyVector<Customer*> matched;
     for (auto& c : um.getCustomers()) {
         if (!kw.empty()) {
-            if (toLower(c.getName()).find(kw) == string::npos &&
-                toLower(c.getPhone()).find(kw) == string::npos &&
-                toLower(c.getLicensePlate()).find(kw) == string::npos &&
-                toLower(c.getId()).find(kw) == string::npos) {
+            if (!Algorithm::containsBMH(c.getName(), kw) &&
+                !Algorithm::containsBMH(c.getPhone(), kw) &&
+                !Algorithm::containsBMH(c.getLicensePlate(), kw) &&
+                !Algorithm::containsBMH(c.getId(), kw)) {
                 continue;
             }
         }
@@ -1399,8 +1393,7 @@ void AppUI::DrawAdminCustomers() {
     if (matched.empty()) {
         tbl.EmptyMessage("Không tìm thấy khách hàng nào phù hợp với từ khóa.");
     } else {
-        for (int r = 0; r < (int)matched.size(); ++r) {
-            if (!tbl.IsRowVisible(r)) continue;
+        for (int r = tbl.FirstVisibleRow(); r <= tbl.LastVisibleRow(); ++r) {
             Customer* c = matched[(size_t)r];
 
             tbl.Cell(r, 0, c->getId(), PRIMARY, BOLD);
@@ -1563,7 +1556,7 @@ void AppUI::DrawAdminInvoices() {
     float tableY = barY + S(54.0f);
     float tableH = (float)GetScreenHeight() - tableY - S(18.0f);
 
-    string kw = toLower(invoiceSearch);
+    string kw = invoiceSearch;
     MyVector<Invoice> invs = sem.getInvoicesForDisplay();
 
     struct InvRow {
@@ -1589,9 +1582,9 @@ void AppUI::DrawAdminInvoices() {
         string stDisplay = !stName.empty() ? (stId + " (" + stName + " - " + pId + ")") : (stId + " " + pId);
 
         if (!kw.empty()) {
-            if (toLower(inv.getInvoiceId()).find(kw) == string::npos &&
-                toLower(custDisplay).find(kw) == string::npos &&
-                toLower(stDisplay).find(kw) == string::npos) {
+            if (!Algorithm::containsBMH(inv.getInvoiceId(), kw) &&
+                !Algorithm::containsBMH(custDisplay, kw) &&
+                !Algorithm::containsBMH(stDisplay, kw)) {
                 continue;
             }
         }
@@ -1615,8 +1608,7 @@ void AppUI::DrawAdminInvoices() {
     if (rows.empty()) {
         tbl.EmptyMessage("Không tìm thấy hóa đơn nào phù hợp trong hệ thống.");
     } else {
-        for (int r = 0; r < (int)rows.size(); ++r) {
-            if (!tbl.IsRowVisible(r)) continue;
+        for (int r = tbl.FirstVisibleRow(); r <= tbl.LastVisibleRow(); ++r) {
             auto& item = rows[(size_t)r];
             tbl.Cell(r, 0, item.inv.getInvoiceId(), PRIMARY, BOLD);
             tbl.Cell(r, 1, item.custDisplay, TEXT, REGULAR);
@@ -1910,8 +1902,7 @@ void AppUI::DrawCustomerMenu() {
             tbl.EmptyMessage("Bạn chưa có hóa đơn nào trong hệ thống.");
         } else {
             int n = (int)myInvs.size();
-            for (int r = 0; r < n; ++r) {
-                if (!tbl.IsRowVisible(r)) continue;
+            for (int r = tbl.FirstVisibleRow(); r <= tbl.LastVisibleRow(); ++r) {
                 auto& inv = myInvs[(size_t)(n - 1 - r)];
                 ChargingSession* ses = sem.getSessionById(inv.getSessionId());
                 string stId = ses ? ses->getStationId() : "";
