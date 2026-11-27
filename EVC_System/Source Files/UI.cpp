@@ -332,6 +332,9 @@ void AppUI::DrawConfirmModal() {
                 if (sem.getActiveSession(confirmTargetId1) != nullptr) {
                     customerStatusMsg = "Không thể xóa khách hàng đang có phiên sạc hoạt động!";
                     toast.Show(customerStatusMsg, UI::TOAST_ERROR);
+                } else if (sem.hasCustomerHistory(confirmTargetId1)) {
+                    customerStatusMsg = "Không thể xóa khách hàng đã có lịch sử phiên sạc / hóa đơn!";
+                    toast.Show(customerStatusMsg, UI::TOAST_ERROR);
                 } else if (um.deleteCustomer(confirmTargetId1)) {
                     autoSave();
                     customerStatusMsg = "Đã xóa khách hàng " + confirmTargetId1 + " thành công!";
@@ -1216,7 +1219,7 @@ void AppUI::DrawAdminCustomers() {
 
     // --- FORM THEM TAI KHOAN KHACH HANG MOI ---
     if (showAddCustomerForm) {
-        float formH = S(212.0f);
+        float formH = S(254.0f);
         Rectangle formRect = { startX, curY, contentW, formH };
         Theme::AccentCard(formRect, PRIMARY, 12.0f);
         Theme::Text("THÊM TÀI KHOẢN KHÁCH HÀNG MỚI", startX + S(22.0f), curY + S(14.0f), S(17.0f), PRIMARY, BOLD);
@@ -1245,7 +1248,7 @@ void AppUI::DrawAdminCustomers() {
         UI::FieldLabel(c1, r2Y, "Biển số xe", false);
         UI::FieldLabel(c2, r2Y, "Dòng xe", false);
         UI::FieldLabel(c3, r2Y, "Pin (kWh) & Số dư (VND)", true);
-        UI::FieldLabel(c4, r2Y, "Loại xe & Thao tác", true);
+        UI::FieldLabel(c4, r2Y, "Loại phương tiện", true);
 
         UI::TextBox(Rectangle{ c1, r2Y + S(22.0f), colW, S(40.0f) }, newCustPlate, 32, "VD: 43A-88888", UI::TB_NONE, false, false, S(15.5f));
         UI::TextBox(Rectangle{ c2, r2Y + S(22.0f), colW, S(40.0f) }, newCustCarModel, 32, "VD: VinFast VF8 / Feliz S", UI::TB_NONE, false, false, S(15.5f));
@@ -1255,18 +1258,22 @@ void AppUI::DrawAdminCustomers() {
         UI::TextBox(Rectangle{ c3 + halfW + S(8.0f), r2Y + S(22.0f), halfW, S(40.0f) }, newCustBalance, 32, "Số dư", UI::TB_NUMERIC, false, !errCustBalance.empty(), S(15.5f));
         UI::FieldError(c3, r2Y + S(64.0f), !errCustBattery.empty() ? errCustBattery : errCustBalance);
 
-        if (UI::Button(Rectangle{ c4, r2Y + S(22.0f), S(90.0f), S(40.0f) }, "Ô tô điện",
-                       newCustVehicleType == 0 ? UI::BTN_PRIMARY : UI::BTN_SECONDARY, false, S(14.0f))) {
+        float vtGap = S(6.0f);
+        float vtCarW = floorf((colW - vtGap) * 0.47f);
+        float vtMotoW = (colW - vtGap) - vtCarW;
+        if (UI::Button(Rectangle{ c4, r2Y + S(22.0f), vtCarW, S(40.0f) }, "Ô tô điện",
+                       newCustVehicleType == 0 ? UI::BTN_PRIMARY : UI::BTN_SECONDARY, false, S(13.5f))) {
             newCustVehicleType = 0;
             strcpy(newCustBattery, "80");
         }
-        if (UI::Button(Rectangle{ c4 + S(96.0f), r2Y + S(22.0f), S(102.0f), S(40.0f) }, "Xe máy điện",
-                       newCustVehicleType == 1 ? UI::BTN_PRIMARY : UI::BTN_SECONDARY, false, S(14.0f))) {
+        if (UI::Button(Rectangle{ c4 + vtCarW + vtGap, r2Y + S(22.0f), vtMotoW, S(40.0f) }, "Xe máy điện",
+                       newCustVehicleType == 1 ? UI::BTN_PRIMARY : UI::BTN_SECONDARY, false, S(13.5f))) {
             newCustVehicleType = 1;
             strcpy(newCustBattery, "3.5");
         }
 
-        if (UI::Button(Rectangle{ startX + contentW - S(138.0f), r2Y + S(22.0f), S(118.0f), S(40.0f) }, "Tạo mới", UI::BTN_SUCCESS, false, S(15.0f))) {
+        float r3Y = curY + S(198.0f);
+        if (UI::Button(Rectangle{ startX + contentW - S(150.0f), r3Y, S(128.0f), S(40.0f) }, "Tạo mới", UI::BTN_SUCCESS, false, S(15.0f))) {
             errCustUsername = (strlen(newCustUsername) == 0) ? "Nhập tài khoản!" : (um.usernameExists(newCustUsername) ? "Đã tồn tại!" : "");
             errCustPassword = (strlen(newCustPassword) == 0) ? "Nhập mật khẩu!" : "";
             errCustName     = (strlen(newCustName) == 0) ? "Nhập họ tên!" : "";
@@ -1288,6 +1295,9 @@ void AppUI::DrawAdminCustomers() {
                 memset(newCustUsername, 0, sizeof(newCustUsername));
                 memset(newCustPassword, 0, sizeof(newCustPassword));
                 memset(newCustName, 0, sizeof(newCustName));
+                memset(newCustPhone, 0, sizeof(newCustPhone));
+                memset(newCustPlate, 0, sizeof(newCustPlate));
+                memset(newCustCarModel, 0, sizeof(newCustCarModel));
             }
         }
         curY += formH + S(14.0f);
@@ -1327,16 +1337,22 @@ void AppUI::DrawAdminCustomers() {
         UI::TextBox(Rectangle{ c2, r2Y + S(22.0f), halfW, S(40.0f) }, editCustBattery, 32, "kWh", UI::TB_NUMERIC, false, false, S(15.5f));
         UI::TextBox(Rectangle{ c2 + halfW + S(8.0f), r2Y + S(22.0f), halfW, S(40.0f) }, editCustBatPct, 32, "%", UI::TB_NUMERIC, false, false, S(15.5f));
 
-        if (UI::Button(Rectangle{ c3, r2Y + S(22.0f), S(105.0f), S(40.0f) }, "Ô tô điện",
-                       editCustVehicleType == 0 ? UI::BTN_PRIMARY : UI::BTN_SECONDARY, false, S(14.5f))) {
+        float evtGap = S(6.0f);
+        float evtCarW = floorf((colW - evtGap) * 0.47f);
+        float evtMotoW = (colW - evtGap) - evtCarW;
+        if (UI::Button(Rectangle{ c3, r2Y + S(22.0f), evtCarW, S(40.0f) }, "Ô tô điện",
+                       editCustVehicleType == 0 ? UI::BTN_PRIMARY : UI::BTN_SECONDARY, false, S(13.5f))) {
             editCustVehicleType = 0;
         }
-        if (UI::Button(Rectangle{ c3 + S(112.0f), r2Y + S(22.0f), S(115.0f), S(40.0f) }, "Xe máy điện",
-                       editCustVehicleType == 1 ? UI::BTN_PRIMARY : UI::BTN_SECONDARY, false, S(14.5f))) {
+        if (UI::Button(Rectangle{ c3 + evtCarW + evtGap, r2Y + S(22.0f), evtMotoW, S(40.0f) }, "Xe máy điện",
+                       editCustVehicleType == 1 ? UI::BTN_PRIMARY : UI::BTN_SECONDARY, false, S(13.5f))) {
             editCustVehicleType = 1;
         }
 
-        if (UI::Button(Rectangle{ c4, r2Y + S(22.0f), S(132.0f), S(40.0f) }, "Lưu thay đổi", UI::BTN_PRIMARY, false, S(15.0f))) {
+        float actGap = S(8.0f);
+        float saveW = floorf((colW - actGap) * 0.62f);
+        float cancelW = (colW - actGap) - saveW;
+        if (UI::Button(Rectangle{ c4, r2Y + S(22.0f), saveW, S(40.0f) }, "Lưu thay đổi", UI::BTN_PRIMARY, false, S(14.5f))) {
             if (strlen(editCustName) == 0) {
                 errCustName = "Họ tên không được để trống!";
             } else {
@@ -1354,7 +1370,7 @@ void AppUI::DrawAdminCustomers() {
                 }
             }
         }
-        if (UI::Button(Rectangle{ c4 + S(140.0f), r2Y + S(22.0f), S(82.0f), S(40.0f) }, "Hủy", UI::BTN_SECONDARY, false, S(15.0f))) {
+        if (UI::Button(Rectangle{ c4 + saveW + actGap, r2Y + S(22.0f), cancelW, S(40.0f) }, "Hủy", UI::BTN_SECONDARY, false, S(14.5f))) {
             showEditCustomerForm = false;
         }
         curY += formH + S(14.0f);

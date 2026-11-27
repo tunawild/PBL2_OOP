@@ -1,6 +1,0 @@
-stationId|portId|type|powerKW|status|pricePerKWh|currentSessionId
-ST01|P01|0|22.0|0|3500|
-ST01|P02|1|60.0|0|4200|
-ST01|P03|2|150.0|0|5000|
-ST02|P01|0|22.0|0|3500|
-ST02|P02|1|60.0|0|4200|

@@ -10,6 +10,7 @@
                 "-g",
                 "main.cpp",
                 "EVC_System/Source Files/Models.cpp",
+                "EVC_System/Source Files/Database.cpp",
                 "EVC_System/Source Files/Managers.cpp",
                 "EVC_System/Source Files/Theme.cpp",
                 "EVC_System/Source Files/UIComponents.cpp",
@@ -22,6 +23,7 @@
                 "-lopengl32",
                 "-lgdi32",
                 "-lwinmm",
+                "-lodbc32",
                 "-o",
                 "${workspaceFolder}/EVC_System.exe"
             ],

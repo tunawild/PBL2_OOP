@@ -1,44 +1,10 @@
 #include "Managers.h"
-#include <fstream>
-#include <sstream>
+#include "Database.h"
 #include <iostream>
 #include <ctime>
-#include <iomanip>
-#include <direct.h>
+#include <cstdio>
 
 using namespace std;
-
-// =====================================================================
-// HELPER: TACH CHUOI CHUAN XAC TRA VE MYVECTOR<STRING>
-// =====================================================================
-
-MyVector<string> split(const string& s, char delimiter) {
-    MyVector<string> tokens;
-    size_t start = 0;
-    size_t end = s.find(delimiter);
-    while (end != string::npos) {
-        tokens.push_back(s.substr(start, end - start));
-        start = end + 1;
-        end = s.find(delimiter, start);
-    }
-    tokens.push_back(s.substr(start));
-    return tokens;
-}
-
-static void ensureDataDir() {
-    _mkdir("Data");
-}
-
-/**
- * @brief Dinh dang so thuc thanh chuoi voi so chu so thap phan co dinh.
- * Dung ostringstream rieng nen KHONG phu thuoc trang thai (fixed/setprecision) cua ofstream
- * => tranh loi xuat so dang mu khoa hoc (8e+01, 2e+01) khi ghi CSV.
- */
-static string formatDouble(double v, int prec) {
-    ostringstream oss;
-    oss << fixed << setprecision(prec) << v;
-    return oss.str();
-}
 
 // =====================================================================
 // CAI DAT LOP USER MANAGER
@@ -69,82 +35,23 @@ void UserManager::loadData() {
     customerUserIndex.clear();
     adminUserIndex.clear();
 
-    // --- Doc tep admins.csv ---
-    ifstream fa("Data/admins.csv");
-    if (fa.is_open()) {
-        string line;
-        getline(fa, line);
-        while (getline(fa, line)) {
-            if (line.empty()) continue;
-            MyVector<string> t = split(line, '|');
-            if (t.size() >= 3) {
-                // Bo qua dong trung ID hoac trung username (tranh lap tai khoan admin)
-                addAdmin(Admin(t[0], t[1], t[2]));
-            }
+    MyVector<Admin> loadedAdmins;
+    if (Database::loadUsers(loadedAdmins, customers)) {
+        for (size_t i = 0; i < loadedAdmins.size(); ++i) {
+            addAdmin(loadedAdmins[i]);
         }
-        fa.close();
-    }
-
-    // --- Doc tep customers.csv ---
-    // Cau truc CSDL: id|username|password|name|phone|licensePlate|carModel|batteryCapacity|balance|batteryPercent|vehicleType
-    ifstream fc("Data/customers.csv");
-    if (fc.is_open()) {
-        string line;
-        getline(fc, line);
-        while (getline(fc, line)) {
-            if (line.empty()) continue;
-            MyVector<string> t = split(line, '|');
-            if (t.size() >= 9) {
-                float cap = stof(t[7]);
-                float bal = stof(t[8]);
-                float batPct = 30.0f;
-                if (t.size() >= 10 && !t[9].empty()) {
-                    try { batPct = stof(t[9]); } catch (...) { batPct = 30.0f; }
-                }
-                VehicleType vType = (cap <= 12.0f) ? VEHICLE_MOTORBIKE : VEHICLE_CAR;
-                if (t.size() >= 11 && !t[10].empty()) {
-                    try { vType = (stoi(t[10]) == 1) ? VEHICLE_MOTORBIKE : VEHICLE_CAR; } catch (...) {}
-                }
-                customers.push_back(Customer(
-                    t[0], t[1], t[2], t[3], t[4],
-                    t[5], t[6], cap, bal, batPct, vType
-                ));
-                customerIdIndex.put(t[0], customers.size() - 1);
-                customerUserIndex.put(t[1], customers.size() - 1);
-            }
-        }
-        fc.close();
+        rebuildCustomerIndex();
+    } else {
+        cerr << "[UserManager] Khong the doc du lieu nguoi dung tu SQL Server: "
+             << Database::getLastError() << endl;
     }
 }
 
 void UserManager::saveData() {
-    ensureDataDir();
-
-    ofstream fa("Data/admins.csv");
-    fa << "id|username|password\n";
-    for (auto& a : admins) {
-        fa << a.getId() << "|"
-           << a.getUsername() << "|"
-           << a.getPassword() << "\n";
+    if (!Database::saveUsers(admins, customers)) {
+        cerr << "[UserManager] Khong the luu du lieu nguoi dung vao SQL Server: "
+             << Database::getLastError() << endl;
     }
-    fa.close();
-
-    ofstream fc("Data/customers.csv");
-    fc << "id|username|password|name|phone|licensePlate|carModel|batteryCapacity|balance|batteryPercent|vehicleType\n";
-    for (auto& c : customers) {
-        fc << c.getId()               << "|"
-           << c.getUsername()         << "|"
-           << c.getPassword()         << "|"
-           << c.getName()             << "|"
-           << c.getPhone()            << "|"
-           << c.getLicensePlate()     << "|"
-           << c.getCarModel()         << "|"
-           << formatDouble(c.getBatteryCapacity(), 1) << "|"
-           << formatDouble(c.getBalance(), 0)         << "|"
-           << formatDouble(c.getBatteryPercent(), 1)  << "|"
-           << (int)c.getVehicleType() << "\n";
-    }
-    fc.close();
 }
 
 bool UserManager::adminIdExists(const string& id) const {
@@ -212,6 +119,10 @@ User* UserManager::getLoggedInUser() {
 
 MyVector<Customer>& UserManager::getCustomers() {
     return customers;
+}
+
+const MyVector<Admin>& UserManager::getAdmins() const {
+    return admins;
 }
 
 Customer* UserManager::getCustomerById(const string& id) {
@@ -353,122 +264,20 @@ void StationManager::loadData() {
     stationIdIndex.clear();
     swapIdIndex.clear();
 
-    // --- 1. Doc tep stations.csv ---
-    ifstream fs("Data/stations.csv");
-    if (fs.is_open()) {
-        string line;
-        getline(fs, line);
-        while (getline(fs, line)) {
-            if (line.empty()) continue;
-            MyVector<string> t = split(line, '|');
-            if (t.size() >= 3) {
-                float meterKWh = 0.0f;
-                if (t.size() >= 4 && !t[3].empty()) {
-                    try { meterKWh = stof(t[3]); } catch (...) { meterKWh = 0.0f; }
-                }
-                stations.push_back(ChargingStation(t[0], t[1], t[2], meterKWh));
-                stationIdIndex.put(t[0], stations.size() - 1);
-            }
-        }
-        fs.close();
-    }
-
-    // --- 2. Doc tep ports.csv ---
-    ifstream fp("Data/ports.csv");
-    if (fp.is_open()) {
-        string line;
-        getline(fp, line);
-        while (getline(fp, line)) {
-            if (line.empty()) continue;
-            MyVector<string> t = split(line, '|');
-            if (t.size() >= 6) {
-                ChargingStation* st = getStationById(t[0]);
-                if (st) {
-                    string sessId = (t.size() >= 7) ? t[6] : "";
-                    st->addPort(ChargingPort(
-                        t[1],
-                        (PortType)stoi(t[2]),
-                        stof(t[3]),
-                        stof(t[5]),
-                        (PortStatus)stoi(t[4]),
-                        sessId
-                    ));
-                }
-            }
-        }
-        fp.close();
-    }
-
-    // --- 3. Doc tep swap_stations.csv ---
-    ifstream fsw("Data/swap_stations.csv");
-    if (fsw.is_open()) {
-        string line;
-        getline(fsw, line);
-        while (getline(fsw, line)) {
-            if (line.empty()) continue;
-            MyVector<string> t = split(line, '|');
-            if (t.size() >= 6) {
-                float totalKWh = 0.0f;
-                if (t.size() >= 7 && !t[6].empty()) {
-                    try { totalKWh = stof(t[6]); } catch (...) { totalKWh = 0.0f; }
-                }
-                swapStations.push_back(SwapStation(
-                    t[0], t[1], t[2],
-                    stoi(t[3]), stoi(t[4]), stof(t[5]), totalKWh
-                ));
-                swapIdIndex.put(t[0], swapStations.size() - 1);
-            }
-        }
-        fsw.close();
-    } else {
-        swapStations.push_back(SwapStation("SW01", "Tủ Đổi Pin Bách Khoa", "54 Nguyễn Lương Bằng, Đà Nẵng", 12, 9, 25000.0f, 0.0f));
-        swapStations.push_back(SwapStation("SW02", "Tủ Đổi Pin Cầu Rồng", "Đường 2 Tháng 9, Hải Châu, Đà Nẵng", 10, 7, 25000.0f, 0.0f));
+    if (Database::loadStations(stations, swapStations)) {
+        rebuildStationIndex();
         rebuildSwapIndex();
-        saveData();
+    } else {
+        cerr << "[StationManager] Khong the doc du lieu tram tu SQL Server: "
+             << Database::getLastError() << endl;
     }
 }
 
 void StationManager::saveData() {
-    ensureDataDir();
-
-    ofstream fs("Data/stations.csv");
-    // Ghi du 4 cot (bo sung totalKWh cua dong ho dien), dong bo voi loadData()
-    fs << "stationId|name|address|totalKWh\n";
-    for (auto& st : stations) {
-        fs << st.getStationId() << "|"
-           << st.getName()      << "|"
-           << st.getAddress()   << "|"
-           << formatDouble(st.getTotalKWh(), 2) << "\n";
+    if (!Database::saveStations(stations, swapStations)) {
+        cerr << "[StationManager] Khong the luu du lieu tram vao SQL Server: "
+             << Database::getLastError() << endl;
     }
-    fs.close();
-
-    ofstream fp("Data/ports.csv");
-    fp << "stationId|portId|type|powerKW|status|pricePerKWh|currentSessionId\n";
-    for (auto& st : stations) {
-        for (auto& p : st.getPorts()) {
-            fp << st.getStationId()          << "|"
-               << p.getPortId()              << "|"
-               << (int)p.getType()           << "|"
-               << formatDouble(p.getPowerKW(), 1)     << "|"
-               << (int)p.getStatus()         << "|"
-               << formatDouble(p.getPricePerKWh(), 0) << "|"
-               << p.getCurrentSessionId()    << "\n";
-        }
-    }
-    fp.close();
-
-    ofstream fsw("Data/swap_stations.csv");
-    fsw << "stationId|name|address|totalSlots|availableBatteries|swapFee|totalKWh\n";
-    for (auto& sw : swapStations) {
-        fsw << sw.getStationId()          << "|"
-            << sw.getName()               << "|"
-            << sw.getAddress()            << "|"
-            << sw.getTotalSlots()         << "|"
-            << sw.getAvailableBatteries() << "|"
-            << formatDouble(sw.getSwapFee(), 0)  << "|"
-            << formatDouble(sw.getTotalKWh(), 2) << "\n";
-    }
-    fsw.close();
 }
 
 MyVector<ChargingStation>& StationManager::getStations() {
@@ -719,75 +528,26 @@ void SessionManager::loadData() {
     cachedTotalEnergy = 0.0f;
     displayCacheDirty = true;
 
-    ifstream fs("Data/sessions.csv");
-    if (fs.is_open()) {
-        string line;
-        getline(fs, line);
-        while (getline(fs, line)) {
-            if (line.empty()) continue;
-            MyVector<string> t = split(line, '|');
-            if (t.size() >= 9) {
-                ChargingSession ses(t[0], t[1], t[2], t[3], stoll(t[4]));
-                ses.setEndTime(stoll(t[5]));
-                ses.setEnergyKWh(stof(t[6]));
-                ses.setCost(stof(t[7]));
-                ses.setIsActive(stoi(t[8]) != 0);
-                sessions.push_back(ses);
-            }
+    if (Database::loadSessionsAndInvoices(sessions, invoices)) {
+        rebuildSessionIndex();
+        for (size_t i = 0; i < invoices.size(); ++i) {
+            cachedTotalRevenue += invoices[i].getTotalAmount();
         }
-        fs.close();
+        // Khoi phuc thu tu chuan theo thoi gian lap bang MergeSort O(n log n) on dinh
+        invoices.sort([](const Invoice& a, const Invoice& b) {
+            return a.getDate() < b.getDate();
+        });
+    } else {
+        cerr << "[SessionManager] Khong the doc phien sac/hoa don tu SQL Server: "
+             << Database::getLastError() << endl;
     }
-    rebuildSessionIndex();
-
-    ifstream fi("Data/invoices.csv");
-    if (fi.is_open()) {
-        string line;
-        getline(fi, line);
-        while (getline(fi, line)) {
-            if (line.empty()) continue;
-            MyVector<string> t = split(line, '|');
-            if (t.size() >= 5) {
-                float amt = stof(t[3]);
-                invoices.push_back(Invoice(t[0], t[1], t[2], amt, stoll(t[4])));
-                cachedTotalRevenue += amt;
-            }
-        }
-        fi.close();
-    }
-    // Khoi phuc thu tu chuan theo thoi gian lap bang MergeSort O(n log n) on dinh
-    invoices.sort([](const Invoice& a, const Invoice& b) {
-        return a.getDate() < b.getDate();
-    });
 }
 
 void SessionManager::saveData() {
-    ensureDataDir();
-
-    ofstream fs("Data/sessions.csv");
-    fs << "sessionId|customerId|stationId|portId|startTime|endTime|energyKWh|cost|isActive\n";
-    for (auto& s : sessions) {
-        fs << s.getSessionId()          << "|"
-           << s.getCustomerId()         << "|"
-           << s.getStationId()          << "|"
-           << s.getPortId()             << "|"
-           << s.getStartTime()          << "|"
-           << s.getEndTime()            << "|"
-           << formatDouble(s.getEnergyKWh(), 2) << "|"
-           << formatDouble(s.getCost(), 0)      << "|"
-           << (s.getIsActive() ? 1 : 0) << "\n";
+    if (!Database::saveSessionsAndInvoices(sessions, invoices)) {
+        cerr << "[SessionManager] Khong the luu phien sac/hoa don vao SQL Server: "
+             << Database::getLastError() << endl;
     }
-    fs.close();
-
-    ofstream fi("Data/invoices.csv");
-    fi << "invoiceId|sessionId|customerId|totalAmount|date\n";
-    for (auto& i : invoices) {
-        fi << i.getInvoiceId()          << "|"
-           << i.getSessionId()          << "|"
-           << i.getCustomerId()         << "|"
-           << formatDouble(i.getTotalAmount(), 0) << "|"
-           << i.getDate()               << "\n";
-    }
-    fi.close();
 }
 
 MyVector<ChargingSession>& SessionManager::getSessions() {
@@ -828,6 +588,16 @@ ChargingSession* SessionManager::getActiveSession(const string& customerId) {
         }
     }
     return nullptr;
+}
+
+bool SessionManager::hasCustomerHistory(const string& customerId) const {
+    for (size_t i = 0; i < sessions.size(); ++i) {
+        if (sessions[i].getCustomerId() == customerId) return true;
+    }
+    for (size_t i = 0; i < invoices.size(); ++i) {
+        if (invoices[i].getCustomerId() == customerId) return true;
+    }
+    return false;
 }
 
 Invoice* SessionManager::getLastInvoice(const string& customerId) {
@@ -1087,12 +857,13 @@ float SessionManager::getStationTotalKWh(const string& stationId) const {
 // =====================================================================
 
 void DataManager::loadAll(UserManager& um, StationManager& sm, SessionManager& sem) {
+    Database::initialize();
     um.loadData();
     sm.loadData();
     sem.loadData();
 
     for (auto& st : sm.getStations()) {
-        // Giu gia tri dong ho dien da luu trong stations.csv; chi tang len neu lich su phien lon hon
+        // Giu gia tri dong ho dien da luu trong SQL Server; chi tang len neu lich su phien lon hon
         float recorded = sem.getStationTotalKWh(st.getStationId());
         if (recorded > st.getTotalKWh()) st.setTotalKWh(recorded);
     }
@@ -1103,7 +874,14 @@ void DataManager::loadAll(UserManager& um, StationManager& sm, SessionManager& s
 }
 
 void DataManager::saveAll(UserManager& um, StationManager& sm, SessionManager& sem) {
-    um.saveData();
-    sm.saveData();
-    sem.saveData();
+    if (!Database::saveAll(um.getAdmins(), um.getCustomers(),
+                           sm.getStations(), sm.getSwapStations(),
+                           sem.getSessions(), sem.getInvoices())) {
+        cerr << "[DataManager] Khong the luu du lieu vao SQL Server: "
+             << Database::getLastError() << endl;
+    }
+}
+
+void DataManager::shutdown() {
+    Database::shutdown();
 }

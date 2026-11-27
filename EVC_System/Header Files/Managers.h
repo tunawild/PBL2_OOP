@@ -31,6 +31,7 @@ public:
     User* getLoggedInUser();
 
     MyVector<Customer>& getCustomers();
+    const MyVector<Admin>& getAdmins() const;
     Customer* getCustomerById(const string& id);
 
     /**
@@ -150,6 +151,7 @@ public:
                      string& outMsg, float& outKWh, float& outCost);
 
     ChargingSession* getActiveSession(const string& customerId);
+    bool hasCustomerHistory(const string& customerId) const;
     Invoice* getLastInvoice(const string& customerId);
     MyVector<Invoice> getInvoicesByCustomer(const string& customerId);
 
@@ -186,4 +188,5 @@ class DataManager {
 public:
     static void loadAll(UserManager& um, StationManager& sm, SessionManager& sem);
     static void saveAll(UserManager& um, StationManager& sm, SessionManager& sem);
+    static void shutdown();
 };

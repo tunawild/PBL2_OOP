@@ -4,9 +4,9 @@
 
 /**
  * @brief Ham main khoi dong chuong trinh Quan ly tram sac xe dien (PBL2 - OOP).
- * - Nap toan bo du lieu hoan toan tu cac tep CSV (khong khoi tao gia tri mac dinh).
+ * - Nap toan bo du lieu tu SQL Server (bang ODBC).
  * - Khoi tao cua so do hoa toan man hinh (InitWindow(0, 0) khong dung co MAXIMIZED de tranh loi lech Viewport/Hitbox).
- * - Luu toan bo du lieu xuong cac tep CSV truoc khi dong chuong trinh.
+ * - Luu toan bo du lieu xuong SQL Server truoc khi dong chuong trinh.
  */
 int main() {
     // 1. Khoi tao cac lop quan ly nghiep vu (Managers)
@@ -14,7 +14,7 @@ int main() {
     StationManager stationManager;
     SessionManager sessionManager;
 
-    // 2. Nap du lieu tu cac tep CSV (admins, customers, stations, ports, sessions, invoices)
+    // 2. Nap du lieu tu SQL Server (Admins, Customers, Stations, Ports, SwapStations, Sessions, Invoices)
     DataManager::loadAll(userManager, stationManager, sessionManager);
 
     // 3. Bat co ho tro thay doi kich thuoc va khu rang cua 4x (MSAA)
@@ -42,8 +42,9 @@ int main() {
         appUI.UpdateDrawFrame();
     }
 
-    // 6. Tu dong luu toan bo du lieu vao cac tep CSV truoc khi thoat
+    // 6. Tu dong luu toan bo du lieu vao SQL Server truoc khi thoat va dong ket noi ODBC
     DataManager::saveAll(userManager, stationManager, sessionManager);
+    DataManager::shutdown();
 
     // 7. Giai phong tai nguyen va dong cua so do hoa
     CloseWindow();
