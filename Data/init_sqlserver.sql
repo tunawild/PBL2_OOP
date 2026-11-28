@@ -198,8 +198,8 @@ GO
 IF NOT EXISTS (SELECT 1 FROM dbo.Stations)
 BEGIN
     INSERT INTO dbo.Stations (stationId, name, address, totalKWh, latitude, longitude) VALUES
-    (N'ST01', N'Trạm Sạc VinFast Bách Khoa', N'54 Nguyễn Lương Bằng, Liên Chiểu, Đà Nẵng', 34.65, 16.0738, 108.1499),
-    (N'ST02', N'Trạm Sạc VinFast Cầu Rồng',  N'Đường 2 Tháng 9, Hải Châu, Đà Nẵng',        18.50, 16.0610, 108.2270);
+    (N'ST01', N'Trạm sạc VinFast ĐH Bách Khoa', N'54 Nguyễn Lương Bằng, Hòa Khánh Bắc, Liên Chiểu, Đà Nẵng', 34.65, 16.075016, 108.152724),
+    (N'ST02', N'Trạm sạc VinFast Cầu Rồng (APEC)', N'Đường 2 Tháng 9, Công viên APEC, Hải Châu, Đà Nẵng', 18.50, 16.058753, 108.223512);
 END
 GO
 
@@ -217,8 +217,8 @@ GO
 IF NOT EXISTS (SELECT 1 FROM dbo.SwapStations)
 BEGIN
     INSERT INTO dbo.SwapStations (stationId, name, address, totalSlots, availableBatteries, swapFee, totalKWh, latitude, longitude) VALUES
-    (N'SW01', N'Tủ Đổi Pin Bách Khoa', N'54 Nguyễn Lương Bằng, Đà Nẵng',       12, 12, 25000, 0.00, 16.0744, 108.1512),
-    (N'SW02', N'Tủ Đổi Pin Cầu Rồng',  N'Đường 2 Tháng 9, Hải Châu, Đà Nẵng',  10, 7,  25000, 0.00, 16.0602, 108.2256);
+    (N'SW01', N'Tủ Đổi Pin Bách Khoa', N'54 Nguyễn Lương Bằng, Liên Chiểu, Đà Nẵng', 12, 12, 25000, 0.00, 16.074620, 108.153450),
+    (N'SW02', N'Tủ Đổi Pin Cầu Rồng',  N'Đường 2 Tháng 9, Công viên APEC, Hải Châu, Đà Nẵng', 10, 7, 25000, 0.00, 16.059450, 108.223250);
 END
 GO
 

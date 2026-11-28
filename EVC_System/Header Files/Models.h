@@ -526,11 +526,75 @@ namespace Algorithm {
         return (c >= 'A' && c <= 'Z') ? (unsigned char)(c + ('a' - 'A')) : c;
     }
 
+    // Chuyen mot ky tu Unicode tieng Viet (co dau / hoa) ve chu cai ASCII thuong khong dau
+    inline char foldVietnameseCodepoint(unsigned int cp) {
+        if (cp < 128) return (char)toLowerAscii((unsigned char)cp);
+        // a / A
+        if ((cp >= 0x00C0 && cp <= 0x00C5) || (cp >= 0x00E0 && cp <= 0x00E5) ||
+            cp == 0x0102 || cp == 0x0103 || (cp >= 0x1EA0 && cp <= 0x1EB7)) return 'a';
+        // d / D (Đ / đ)
+        if (cp == 0x0110 || cp == 0x0111) return 'd';
+        // e / E
+        if ((cp >= 0x00C8 && cp <= 0x00CB) || (cp >= 0x00E8 && cp <= 0x00EB) ||
+            (cp >= 0x1EB8 && cp <= 0x1EC7)) return 'e';
+        // i / I
+        if ((cp >= 0x00CC && cp <= 0x00CF) || (cp >= 0x00EC && cp <= 0x00EF) ||
+            cp == 0x0128 || cp == 0x0129 || cp == 0x1EC8 || cp == 0x1EC9 ||
+            cp == 0x1ECA || cp == 0x1ECB) return 'i';
+        // o / O
+        if ((cp >= 0x00D2 && cp <= 0x00D6) || (cp >= 0x00F2 && cp <= 0x00F6) ||
+            cp == 0x01A0 || cp == 0x01A1 || (cp >= 0x1ECC && cp <= 0x1EE3)) return 'o';
+        // u / U
+        if ((cp >= 0x00D9 && cp <= 0x00DC) || (cp >= 0x00F9 && cp <= 0x00FC) ||
+            cp == 0x0168 || cp == 0x0169 || cp == 0x01AF || cp == 0x01B0 ||
+            (cp >= 0x1EE4 && cp <= 0x1EF1)) return 'u';
+        // y / Y
+        if (cp == 0x00DD || cp == 0x00FD || cp == 0x00FF || (cp >= 0x1EF2 && cp <= 0x1EF9)) return 'y';
+        // Bo qua dau to hop (combining diacritics 0x0300..0x036F)
+        if (cp >= 0x0300 && cp <= 0x036F) return 0;
+        return '?';
+    }
+
+    inline string normalizeVietnamese(const string& s) {
+        string out;
+        out.reserve(s.size());
+        size_t i = 0;
+        while (i < s.size()) {
+            unsigned char b0 = (unsigned char)s[i];
+            if (b0 < 0x80) {
+                out.push_back((char)toLowerAscii(b0));
+                i += 1;
+            } else if ((b0 & 0xE0) == 0xC0 && i + 1 < s.size()) {
+                unsigned int cp = ((unsigned int)(b0 & 0x1F) << 6) | ((unsigned char)s[i + 1] & 0x3F);
+                char folded = foldVietnameseCodepoint(cp);
+                if (folded != 0) out.push_back(folded);
+                i += 2;
+            } else if ((b0 & 0xF0) == 0xE0 && i + 2 < s.size()) {
+                unsigned int cp = ((unsigned int)(b0 & 0x0F) << 12) |
+                                  (((unsigned int)((unsigned char)s[i + 1] & 0x3F)) << 6) |
+                                  ((unsigned char)s[i + 2] & 0x3F);
+                char folded = foldVietnameseCodepoint(cp);
+                if (folded != 0) out.push_back(folded);
+                i += 3;
+            } else if ((b0 & 0xF8) == 0xF0 && i + 3 < s.size()) {
+                out.push_back('?');
+                i += 4;
+            } else {
+                i += 1;
+            }
+        }
+        return out;
+    }
+
     /**
-     * @brief Thuat toan Boyer-Moore-Horspool (BMH) tim pattern trong text (khong phan biet hoa/thuong).
+     * @brief Thuat toan Boyer-Moore-Horspool (BMH) tim pattern trong text
+     * (khong phan biet hoa/thuong va khong phan biet dau tieng Viet).
      * Nhay coc qua cac ky tu khong khop nho bang dich chuyen shift[256].
      */
-    inline bool containsBMH(const string& text, const string& pattern) {
+    inline bool containsBMH(const string& rawText, const string& rawPattern) {
+        if (rawPattern.empty()) return true;
+        string text = normalizeVietnamese(rawText);
+        string pattern = normalizeVietnamese(rawPattern);
         size_t n = text.size();
         size_t m = pattern.size();
         if (m == 0) return true;
@@ -539,18 +603,17 @@ namespace Algorithm {
         size_t shift[256];
         for (size_t i = 0; i < 256; ++i) shift[i] = m;
         for (size_t i = 0; i + 1 < m; ++i) {
-            shift[toLowerAscii((unsigned char)pattern[i])] = m - 1 - i;
+            shift[(unsigned char)pattern[i]] = m - 1 - i;
         }
 
         size_t idx = 0;
         while (idx <= n - m) {
             size_t j = m;
-            while (j > 0 && toLowerAscii((unsigned char)text[idx + j - 1]) ==
-                            toLowerAscii((unsigned char)pattern[j - 1])) {
+            while (j > 0 && text[idx + j - 1] == pattern[j - 1]) {
                 j--;
             }
             if (j == 0) return true; // Tim thay chuoi con tai vi tri idx
-            idx += shift[toLowerAscii((unsigned char)text[idx + m - 1])];
+            idx += shift[(unsigned char)text[idx + m - 1]];
         }
         return false;
     }

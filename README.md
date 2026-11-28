@@ -50,7 +50,7 @@ Dữ liệu tài khoản nằm trong thư mục `Data/`. Bạn có thể dùng n
 ### Phân hệ Quản trị viên (Admin)
 - **Tổng quan (Dashboard)**: Thống kê trực quan số cổng trống, cổng đang sạc, tổng khách hàng, doanh thu và lưới trạng thái thời gian thực của từng cổng sạc / tủ đổi pin.
 - **Trạm sạc & Tủ đổi pin**:
-  - **Đồng bộ trạm sạc VinFast / V-Green từ API bản đồ** (*OpenStreetMap Nominatim API* + tọa độ chuẩn theo khu vực: Đà Nẵng, Quanh vị trí hiện tại, Hà Nội, TP. HCM), tự động khởi tạo trụ sạc AC/DC/Supercharge và lưu vào SQL Server.
+  - **Đồng bộ trạm sạc VinFast / V-Green tại Đà Nẵng từ API bản đồ** (*OpenStreetMap Nominatim API* + bộ tọa độ chuẩn trên đất liền tại TP. Đà Nẵng), tự động loại trạm ngoài khu vực, khởi tạo trụ sạc AC/DC/Supercharge và lưu vào SQL Server.
   - Vẫn hỗ trợ thêm, sửa, xóa thủ công trạm sạc và tủ đổi pin khi cần demo.
   - Thêm/xóa cổng sạc (`AC Standard`, `DC Fast`, `Supercharge`), cập nhật đơn giá, chuyển trạng thái **Trống / Bảo trì**.
   - Nạp đầy lại toàn bộ pin cho tủ đổi pin xe máy.
@@ -60,9 +60,9 @@ Dữ liệu tài khoản nằm trong thư mục `Data/`. Bạn có thể dùng n
 
 ### Phân hệ Khách hàng (Customer)
 - **Bản đồ & Chỉ đường thời gian thực**:
-  - Hiển thị bản đồ tương tác ngay trong ứng dụng (*CartoDB Voyager / OpenStreetMap Tiles*, có bộ nhớ đệm ổ cứng `cache/tiles/`).
+  - Hiển thị bản đồ tương tác ngay trong ứng dụng (*Esri World Street Map / OpenStreetMap Tiles*, có bộ nhớ đệm ổ cứng `cache/tiles_v3/` và cơ chế tự động tải lại + hiển thị ô cha mượt mà).
   - Tự động định vị vị trí hiện tại qua **IP Geolocation API** hoặc cho phép **click đặt vị trí xuất phát bất kỳ trên bản đồ**.
-  - Sắp xếp danh sách trạm gần nhất theo công thức **Haversine**, vẽ **tuyến đường bộ thực tế (OSRM Routing API)** kèm quãng đường (`km`) & thời gian dự kiến (`phút`), hỗ trợ mở nhanh **Google Maps** và nhấn **Bắt đầu sạc / Đổi pin ngay** trên bản đồ.
+  - Sắp xếp danh sách trạm gần nhất theo công thức **Haversine**, vẽ **tuyến đường bộ thực tế (OSRM Routing API)** kèm quãng đường (`km`) & thời gian dự kiến (`phút`), hỗ trợ nhấn **Bắt đầu sạc / Đổi pin ngay** trực tiếp từ bản đồ.
 - **Sạc điện trực tiếp** *(Ô tô điện & Xe máy điện)*:
   - Chọn cổng sạc đang trống -> Nhấn **Bắt đầu sạc** *(yêu cầu pin < 100% và ví >= 10.000 VND)*.
   - Theo dõi % pin, điện năng nạp (kWh) và chi phí theo thời gian thực *(tốc độ mô phỏng nhanh gấp 60 lần: 1 giây thực = 1 phút sạc)*.

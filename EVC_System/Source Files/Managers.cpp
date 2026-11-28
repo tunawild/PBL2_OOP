@@ -398,47 +398,122 @@ string StationManager::generateNextPortId(const string& stationId) {
 }
 
 void StationManager::ensureDefaultCoordinates() {
-    auto assignFallback = [](StationBase& st, int idx, bool isSwap) {
-        if (st.hasCoordinates()) return;
+    auto fixCoords = [](StationBase& st, int idx, bool isSwap) {
         string n = st.getName() + " " + st.getAddress();
-        if (Algorithm::containsBMH(n, "Bach Khoa") || Algorithm::containsBMH(n, "Bách Khoa") || Algorithm::containsBMH(n, "Nguyen Luong Bang") || Algorithm::containsBMH(n, "Nguyễn Lương Bằng")) {
-            st.setCoordinates(isSwap ? 16.0744 : 16.0738, isSwap ? 108.1512 : 108.1499);
-        } else if (Algorithm::containsBMH(n, "Cau Rong") || Algorithm::containsBMH(n, "Cầu Rồng") || Algorithm::containsBMH(n, "2 Thang 9") || Algorithm::containsBMH(n, "2 Tháng 9")) {
-            st.setCoordinates(isSwap ? 16.0602 : 16.0610, isSwap ? 108.2256 : 108.2270);
-        } else if (Algorithm::containsBMH(n, "Vincom") || Algorithm::containsBMH(n, "Ngo Quyen") || Algorithm::containsBMH(n, "Ngô Quyền")) {
-            st.setCoordinates(16.0721, 108.2305);
-        } else if (Algorithm::containsBMH(n, "Lotte")) {
-            st.setCoordinates(16.0342, 108.2292);
-        } else if (Algorithm::containsBMH(n, "San bay") || Algorithm::containsBMH(n, "Sân bay")) {
-            st.setCoordinates(16.0544, 108.2022);
-        } else {
-            // Rai deu quang trung tam Da Nang neu la tram them thu cong chua co GPS
-            double lat = 16.0620 + ((idx % 5) - 2) * 0.0085 + (isSwap ? 0.002 : 0.0);
-            double lon = 108.2100 + ((idx / 5) % 5 - 1) * 0.0110 + (isSwap ? -0.002 : 0.0);
-            st.setCoordinates(lat, lon);
+        // Luon chuan hoa lai cac tram quen thuoc tai Da Nang ve dung toa do dat lien chinh xac
+        if (Algorithm::containsBMH(n, "bach khoa") || Algorithm::containsBMH(n, "nguyen luong bang")) {
+            st.setCoordinates(isSwap ? 16.074620 : 16.075016, isSwap ? 108.153450 : 108.152724);
+            return;
         }
+        if (Algorithm::containsBMH(n, "cau rong") || Algorithm::containsBMH(n, "apec")) {
+            // Toa do bo Tay Cau Rong (Cong vien APEC), tranh bi dat giua Song Han
+            st.setCoordinates(isSwap ? 16.059450 : 16.058753, isSwap ? 108.223250 : 108.223512);
+            return;
+        }
+        if (Algorithm::containsBMH(n, "vincom plaza") || Algorithm::containsBMH(n, "910a ngo quyen")) {
+            st.setCoordinates(16.071360, 108.230259);
+            return;
+        }
+        if (Algorithm::containsBMH(n, "lotte mart")) {
+            st.setCoordinates(16.034935, 108.229229);
+            return;
+        }
+        if (Algorithm::containsBMH(n, "nguyen van linh") && Algorithm::containsBMH(n, "da nang")) {
+            st.setCoordinates(16.060460, 108.216379);
+            return;
+        }
+        if (Algorithm::containsBMH(n, "san bay da nang")) {
+            st.setCoordinates(16.055420, 108.202380);
+            return;
+        }
+        if (Algorithm::containsBMH(n, "my khe") || Algorithm::containsBMH(n, "bien dong")) {
+            st.setCoordinates(16.068351, 108.245934);
+            return;
+        }
+        if (Algorithm::containsBMH(n, "helio")) {
+            st.setCoordinates(16.036183, 108.224724);
+            return;
+        }
+        if (Algorithm::containsBMH(n, "hoa khanh")) {
+            st.setCoordinates(16.082950, 108.134621);
+            return;
+        }
+        if (Algorithm::containsBMH(n, "fpt complex")) {
+            st.setCoordinates(15.979590, 108.262048);
+            return;
+        }
+        if (Algorithm::containsBMH(n, "vinmec")) {
+            st.setCoordinates(16.037732, 108.210345);
+            return;
+        }
+        if (Algorithm::containsBMH(n, "ga da nang")) {
+            st.setCoordinates(16.071583, 108.209269);
+            return;
+        }
+        if (Algorithm::containsBMH(n, "cho han")) {
+            st.setCoordinates(16.068353, 108.224283);
+            return;
+        }
+
+        if (st.hasCoordinates()) return;
+        double lat = 16.0610 + ((idx % 4) - 1) * 0.0065;
+        double lon = 108.2080 + ((idx / 4) % 4 - 1) * 0.0080;
+        st.setCoordinates(lat, lon);
     };
 
     for (size_t i = 0; i < stations.size(); ++i) {
-        assignFallback(stations[i], (int)i, false);
+        fixCoords(stations[i], (int)i, false);
     }
     for (size_t i = 0; i < swapStations.size(); ++i) {
-        assignFallback(swapStations[i], (int)i, true);
+        fixCoords(swapStations[i], (int)i, true);
     }
 }
 
 int StationManager::syncStationsFromApi(const MyVector<ApiStationInfo>& apiList, int& outAdded, int& outUpdated) {
     outAdded = 0;
     outUpdated = 0;
+
+    // 1. Loai bo cac tram nam ngoai dia ban Da Nang (neu khong co cong dang sac)
+    for (size_t i = stations.size(); i > 0; --i) {
+        size_t idx = i - 1;
+        if (!MapService::isInDaNang(stations[idx].getLatitude(), stations[idx].getLongitude())) {
+            bool busy = false;
+            for (auto& p : stations[idx].getPorts()) {
+                if (p.getStatus() == OCCUPIED) { busy = true; break; }
+            }
+            if (!busy) {
+                stations.erase(stations.begin() + idx);
+            }
+        }
+    }
+
+    // 2. Dong bo & cap nhat chinh xac toa do GPS + dia chi tung tram tai Da Nang
     for (size_t i = 0; i < apiList.size(); ++i) {
         const ApiStationInfo& info = apiList[i];
+        if (!MapService::isInDaNang(info.lat, info.lon)) continue;
+
         ChargingStation* existing = nullptr;
 
         for (size_t j = 0; j < stations.size(); ++j) {
             bool nearCoord = stations[j].hasCoordinates() &&
-                             MapService::haversineKm(stations[j].getLatitude(), stations[j].getLongitude(), info.lat, info.lon) < 0.22;
+                             MapService::haversineKm(stations[j].getLatitude(), stations[j].getLongitude(), info.lat, info.lon) < 0.35;
             bool sameName = Algorithm::containsBMH(stations[j].getName(), info.name) ||
                             Algorithm::containsBMH(info.name, stations[j].getName());
+            // Khop them cac ten ngan truyen thong (VD: "Tram Sac Bach Khoa" <-> "Trạm sạc VinFast ĐH Bách Khoa")
+            if (!sameName) {
+                const char* landmarks[] = {
+                    "bach khoa", "cau rong", "vincom plaza", "lotte mart", "nguyen van linh",
+                    "san bay da nang", "my khe", "helio", "hoa khanh", "fpt complex",
+                    "vinmec", "ga da nang", "cho han", "truong sa", "ngo quyen"
+                };
+                for (const char* lm : landmarks) {
+                    if (Algorithm::containsBMH(stations[j].getName(), lm) &&
+                        Algorithm::containsBMH(info.name, lm)) {
+                        sameName = true;
+                        break;
+                    }
+                }
+            }
             if (nearCoord || sameName) {
                 existing = &stations[j];
                 break;
@@ -447,7 +522,7 @@ int StationManager::syncStationsFromApi(const MyVector<ApiStationInfo>& apiList,
 
         if (existing) {
             existing->setCoordinates(info.lat, info.lon);
-            if (existing->getAddress().empty()) existing->setAddress(info.address);
+            existing->setAddress(info.address);
             outUpdated++;
         } else {
             string newId = generateNextStationId();
@@ -469,6 +544,9 @@ int StationManager::syncStationsFromApi(const MyVector<ApiStationInfo>& apiList,
             outAdded++;
         }
     }
+
+    // 3. Chuan hoa lai toa do cho ca cac tu doi pin
+    ensureDefaultCoordinates();
     rebuildStationIndex();
     return outAdded + outUpdated;
 }

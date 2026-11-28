@@ -24,6 +24,7 @@ int main() {
 
     // Khoi tao cua so co so 1280x720, dat kich thuoc toi thieu 1024x600
     InitWindow(1280, 720, "EV Charging Station Management - PBL2 OOP");
+    SetExitKey(KEY_NULL); // Khong tu dong thoat ung dung khi nhan phim ESC
     SetWindowMinSize(1024, 600);
 
     // Phong to toan man hinh (MaximizeWindow) SAU khi cua so da duoc khoi tao

@@ -70,8 +70,9 @@ public:
     static void init();
     static void shutdown();
 
-    // --- Toan hoc ban do: Haversine & Phep chieu Web Mercator (EPSG:3857) ---
+    // --- Toan hoc ban do: Haversine, Pham vi Da Nang & Web Mercator (EPSG:3857) ---
     static double haversineKm(double lat1, double lon1, double lat2, double lon2);
+    static bool isInDaNang(double lat, double lon);
     static void latLonToWorldPixel(double lat, double lon, int zoom, double& outX, double& outY);
     static void worldPixelToLatLon(double px, double py, int zoom, double& outLat, double& outLon);
 
@@ -94,10 +95,9 @@ public:
 
     // --- Tai o ban do (Map Tiles) bat dong bo + Cache o cung ---
     static string makeTileKey(int z, int x, int y);
+    static void setActiveZoom(int zoom);
     static void requestTile(int z, int x, int y);
+    static void markTileEvicted(const string& key);
     static bool pollLoadedTile(TilePayload& outTile);
     static void resetTileRequests();
-
-    // --- Mo chi duong tren Google Maps bang trinh duyet mac dinh ---
-    static void openGoogleMapsDirections(double fromLat, double fromLon, double toLat, double toLon);
 };

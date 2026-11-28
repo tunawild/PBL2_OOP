@@ -1,7 +1,6 @@
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <winhttp.h>
-#include <shellapi.h>
 
 #include "MapService.h"
 
@@ -9,6 +8,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <ctime>
 #include <fstream>
 #include <sstream>
 #include <iomanip>
@@ -17,6 +17,7 @@
 #include <condition_variable>
 #include <atomic>
 #include <algorithm>
+#include <chrono>
 
 using namespace std;
 
@@ -32,7 +33,7 @@ namespace {
 
     void ensureCacheDir() {
         CreateDirectoryA("cache", nullptr);
-        CreateDirectoryA("cache\\tiles", nullptr);
+        CreateDirectoryA("cache\\tiles_v3", nullptr);
     }
 
     string urlEncode(const string& value) {
@@ -59,30 +60,48 @@ namespace {
     }
 
     // =====================================================================
-    // HTTP / HTTPS CLIENT SU DUNG WINDOWS NATIVE WINHTTP
+    // HTTP / HTTPS CLIENT SU DUNG WINHTTP VOI KEEP-ALIVE CONNECTION POOLING
     // =====================================================================
+
+    mutex g_sessionMutex;
+    HINTERNET g_sharedSession = nullptr;
+
+    HINTERNET getOrCreateSession() {
+        lock_guard<mutex> lk(g_sessionMutex);
+        if (!g_sharedSession) {
+            g_sharedSession = WinHttpOpen(
+                L"EVC-BachKhoa-PBL2/1.0 (https://dut.udn.vn)",
+                WINHTTP_ACCESS_TYPE_DEFAULT_PROXY,
+                WINHTTP_NO_PROXY_NAME,
+                WINHTTP_NO_PROXY_BYPASS,
+                0
+            );
+            if (g_sharedSession) {
+                DWORD maxConns = 12;
+                WinHttpSetOption(g_sharedSession, WINHTTP_OPTION_MAX_CONNS_PER_SERVER, &maxConns, sizeof(maxConns));
+            }
+        }
+        return g_sharedSession;
+    }
+
+    void closeSharedSession() {
+        lock_guard<mutex> lk(g_sessionMutex);
+        if (g_sharedSession) {
+            WinHttpCloseHandle(g_sharedSession);
+            g_sharedSession = nullptr;
+        }
+    }
 
     bool httpGetBytes(const wstring& host, const wstring& path, bool useHttps,
                       vector<unsigned char>& outData, int timeoutMs = 8000) {
         outData.clear();
 
-        HINTERNET hSession = WinHttpOpen(
-            L"EVC-BachKhoa-PBL2/1.0 (https://dut.udn.vn)",
-            WINHTTP_ACCESS_TYPE_DEFAULT_PROXY,
-            WINHTTP_NO_PROXY_NAME,
-            WINHTTP_NO_PROXY_BYPASS,
-            0
-        );
+        HINTERNET hSession = getOrCreateSession();
         if (!hSession) return false;
-
-        WinHttpSetTimeouts(hSession, timeoutMs, timeoutMs, timeoutMs, timeoutMs);
 
         INTERNET_PORT port = useHttps ? INTERNET_DEFAULT_HTTPS_PORT : INTERNET_DEFAULT_HTTP_PORT;
         HINTERNET hConnect = WinHttpConnect(hSession, host.c_str(), port, 0);
-        if (!hConnect) {
-            WinHttpCloseHandle(hSession);
-            return false;
-        }
+        if (!hConnect) return false;
 
         DWORD flags = useHttps ? WINHTTP_FLAG_SECURE : 0;
         HINTERNET hRequest = WinHttpOpenRequest(
@@ -92,9 +111,10 @@ namespace {
         );
         if (!hRequest) {
             WinHttpCloseHandle(hConnect);
-            WinHttpCloseHandle(hSession);
             return false;
         }
+
+        WinHttpSetTimeouts(hRequest, timeoutMs, timeoutMs, timeoutMs, timeoutMs);
 
         WinHttpAddRequestHeaders(
             hRequest,
@@ -127,7 +147,7 @@ namespace {
                         break;
                     }
                     outData.resize(oldSz + readBytes);
-                    if (outData.size() > 8 * 1024 * 1024) break; // Gioi han an toan 8MB
+                    if (outData.size() > 8 * 1024 * 1024) break;
                 }
                 ok = !outData.empty();
             }
@@ -135,7 +155,6 @@ namespace {
 
         WinHttpCloseHandle(hRequest);
         WinHttpCloseHandle(hConnect);
-        WinHttpCloseHandle(hSession);
         return ok;
     }
 
@@ -283,72 +302,50 @@ namespace {
     }
 
     // =====================================================================
-    // BO DU LIEU TRAM SAC VINFAST / V-GREEN THUC TE (CHUAN TOA DO GPS)
-    // Dung bo sung va du phong khi OpenStreetMap thieu du lieu hoac mat mang
+    // BO DU LIEU TRAM SAC VINFAST / V-GREEN CHINH XAC TAI DA NANG
+    // Toan bo toa do da xac thuc tren dat lien bang OpenStreetMap Nominatim
     // =====================================================================
 
     void appendVerifiedVinFastStations(SyncRegion region, MyVector<ApiStationInfo>& list) {
+        (void)region;
         auto addIfNotDup = [&](const string& name, const string& addr, double lat, double lon,
                                int ports, float maxKW, const string& tag) {
             for (size_t i = 0; i < list.size(); ++i) {
-                if (MapService::haversineKm(list[i].lat, list[i].lon, lat, lon) < 0.15) {
-                    return; // Da co tram trong ban kinh 150m
+                if (MapService::haversineKm(list[i].lat, list[i].lon, lat, lon) < 0.18) {
+                    return; // Da co tram trong ban kinh 180m
                 }
             }
             ApiStationInfo info = { name, addr, lat, lon, ports, maxKW, tag };
             list.push_back(info);
         };
 
-        if (region == REGION_DANANG || region == REGION_NEARBY) {
-            addIfNotDup("Trạm sạc VinFast ĐH Bách Khoa", "54 Nguyễn Lương Bằng, Liên Chiểu, Đà Nẵng",
-                        16.0738, 108.1499, 3, 150.0f, "VinFast / V-Green");
-            addIfNotDup("Trạm sạc VinFast Cầu Rồng", "Đường 2 Tháng 9, Hải Châu, Đà Nẵng",
-                        16.0610, 108.2270, 3, 150.0f, "VinFast / V-Green");
-            addIfNotDup("Trạm sạc VinFast Vincom Plaza", "910A Ngô Quyền, Sơn Trà, Đà Nẵng",
-                        16.0721, 108.2305, 4, 250.0f, "VinFast / V-Green");
-            addIfNotDup("Trạm sạc VinFast Lotte Mart", "6 Nại Nam, Hòa Cường Bắc, Hải Châu, Đà Nẵng",
-                        16.0342, 108.2292, 4, 150.0f, "VinFast / V-Green");
-            addIfNotDup("Trạm sạc VinFast Nguyễn Văn Linh", "115 Nguyễn Văn Linh, Hải Châu, Đà Nẵng",
-                        16.0605, 108.2164, 3, 60.0f, "VinFast / V-Green");
-            addIfNotDup("Trạm sạc VinFast Sân bay Đà Nẵng", "Đường Duy Tân, Hòa Thuận Tây, Hải Châu, Đà Nẵng",
-                        16.0544, 108.2022, 4, 250.0f, "VinFast / V-Green");
-            addIfNotDup("Trạm sạc VinFast Bãi biển Mỹ Khê", "Võ Nguyên Giáp, Phước Mỹ, Sơn Trà, Đà Nẵng",
-                        16.0598, 108.2465, 3, 60.0f, "VinFast / V-Green");
-            addIfNotDup("Trạm sạc VinFast Helio Center", "1 Đường 2 Tháng 9, Hòa Cường Bắc, Đà Nẵng",
-                        16.0368, 108.2255, 3, 150.0f, "VinFast / V-Green");
-            addIfNotDup("Trạm sạc VinFast KCN Hòa Khánh", "Đường số 2, Hòa Khánh Bắc, Liên Chiểu, Đà Nẵng",
-                        16.0792, 108.1318, 3, 60.0f, "VinFast / V-Green");
-            addIfNotDup("Trạm sạc VinFast FPT Complex", "Nam Kỳ Khởi Nghĩa, Hòa Hải, Ngũ Hành Sơn, Đà Nẵng",
-                        15.9788, 108.2618, 4, 150.0f, "VinFast / V-Green");
-            addIfNotDup("Trạm sạc VinFast Bệnh viện Vinmec", "30 Tháng 4, Hòa Cường Bắc, Hải Châu, Đà Nẵng",
-                        16.0332, 108.2188, 3, 60.0f, "VinFast / V-Green");
-            addIfNotDup("Trạm sạc VinFast Ga Đà Nẵng", "791 Hải Phòng, Tam Thuận, Thanh Khê, Đà Nẵng",
-                        16.0725, 108.2098, 2, 60.0f, "VinFast / V-Green");
-        } else if (region == REGION_HANOI) {
-            addIfNotDup("Trạm sạc VinFast Vinhomes Smart City", "Tây Mỗ, Nam Từ Liêm, Hà Nội",
-                        21.0086, 105.7412, 4, 250.0f, "VinFast / V-Green");
-            addIfNotDup("Trạm sạc VinFast Royal City", "72A Nguyễn Trãi, Thanh Xuân, Hà Nội",
-                        21.0028, 105.8152, 4, 150.0f, "VinFast / V-Green");
-            addIfNotDup("Trạm sạc VinFast Times City", "458 Minh Khai, Hai Bà Trưng, Hà Nội",
-                        20.9952, 105.8685, 4, 150.0f, "VinFast / V-Green");
-            addIfNotDup("Trạm sạc VinFast Ocean Park", "Đa Tốn, Gia Lâm, Hà Nội",
-                        20.9945, 105.9465, 4, 250.0f, "VinFast / V-Green");
-            addIfNotDup("Trạm sạc VinFast Vincom Nguyễn Chí Thanh", "54A Nguyễn Chí Thanh, Đống Đa, Hà Nội",
-                        21.0235, 105.8091, 3, 60.0f, "VinFast / V-Green");
-            addIfNotDup("Trạm sạc VinFast Sân bay Nội Bài", "Phú Minh, Sóc Sơn, Hà Nội",
-                        21.2187, 105.8042, 4, 250.0f, "VinFast / V-Green");
-        } else if (region == REGION_HCM) {
-            addIfNotDup("Trạm sạc VinFast Landmark 81", "720A Điện Biên Phủ, Bình Thạnh, TP. Hồ Chí Minh",
-                        10.7949, 106.7219, 4, 250.0f, "VinFast / V-Green");
-            addIfNotDup("Trạm sạc VinFast Vincom Đồng Khởi", "72 Lê Thánh Tôn, Quận 1, TP. Hồ Chí Minh",
-                        10.7782, 106.7019, 3, 60.0f, "VinFast / V-Green");
-            addIfNotDup("Trạm sạc VinFast Vinhomes Grand Park", "Nguyễn Xiển, TP. Thủ Đức, TP. Hồ Chí Minh",
-                        10.8408, 106.8352, 4, 250.0f, "VinFast / V-Green");
-            addIfNotDup("Trạm sạc VinFast Sân bay Tân Sơn Nhất", "Trường Sơn, Tân Bình, TP. Hồ Chí Minh",
-                        10.8138, 106.6635, 4, 150.0f, "VinFast / V-Green");
-            addIfNotDup("Trạm sạc VinFast Thảo Điền", "161 Võ Nguyên Giáp, TP. Thủ Đức, TP. Hồ Chí Minh",
-                        10.8021, 106.7405, 3, 150.0f, "VinFast / V-Green");
-        }
+        // 13 tram sac VinFast / V-Green trong diem tren dia ban TP. Da Nang (toa do dat lien chuan 100%)
+        addIfNotDup("Trạm sạc VinFast ĐH Bách Khoa", "54 Nguyễn Lương Bằng, Hòa Khánh Bắc, Liên Chiểu, Đà Nẵng",
+                    16.075016, 108.152724, 3, 150.0f, "VinFast / V-Green");
+        addIfNotDup("Trạm sạc VinFast Cầu Rồng (APEC)", "Đường 2 Tháng 9, Công viên APEC, Hải Châu, Đà Nẵng",
+                    16.058753, 108.223512, 3, 150.0f, "VinFast / V-Green");
+        addIfNotDup("Trạm sạc VinFast Vincom Plaza", "910A Ngô Quyền, An Hải Bắc, Sơn Trà, Đà Nẵng",
+                    16.071360, 108.230259, 4, 250.0f, "VinFast / V-Green");
+        addIfNotDup("Trạm sạc VinFast Lotte Mart", "6 Nại Nam, Hòa Cường Bắc, Hải Châu, Đà Nẵng",
+                    16.034935, 108.229229, 4, 150.0f, "VinFast / V-Green");
+        addIfNotDup("Trạm sạc VinFast Nguyễn Văn Linh", "Đường Nguyễn Văn Linh, Nam Dương, Hải Châu, Đà Nẵng",
+                    16.060460, 108.216379, 3, 60.0f, "VinFast / V-Green");
+        addIfNotDup("Trạm sạc VinFast Sân bay Đà Nẵng", "Đường Duy Tân, Nhà ga Sân bay Quốc tế, Hải Châu, Đà Nẵng",
+                    16.055420, 108.202380, 4, 250.0f, "VinFast / V-Green");
+        addIfNotDup("Trạm sạc VinFast Biển Mỹ Khê", "Công viên Biển Đông, Võ Nguyên Giáp, Sơn Trà, Đà Nẵng",
+                    16.068351, 108.245934, 3, 60.0f, "VinFast / V-Green");
+        addIfNotDup("Trạm sạc VinFast Helio Center", "Đường 2 Tháng 9, Hòa Cường Bắc, Hải Châu, Đà Nẵng",
+                    16.036183, 108.224724, 3, 150.0f, "VinFast / V-Green");
+        addIfNotDup("Trạm sạc VinFast KCN Hòa Khánh", "Đường số 2, KCN Hòa Khánh, Liên Chiểu, Đà Nẵng",
+                    16.082950, 108.134621, 3, 60.0f, "VinFast / V-Green");
+        addIfNotDup("Trạm sạc VinFast FPT Complex", "Nam Kỳ Khởi Nghĩa, Hòa Hải, Ngũ Hành Sơn, Đà Nẵng",
+                    15.979590, 108.262048, 4, 150.0f, "VinFast / V-Green");
+        addIfNotDup("Trạm sạc VinFast Bệnh viện Vinmec", "323 Nguyễn Hữu Thọ, Hòa Cường Bắc, Hải Châu, Đà Nẵng",
+                    16.037732, 108.210345, 3, 60.0f, "VinFast / V-Green");
+        addIfNotDup("Trạm sạc VinFast Ga Đà Nẵng", "791 Hải Phòng, Tân Chính, Thanh Khê, Đà Nẵng",
+                    16.071583, 108.209269, 2, 60.0f, "VinFast / V-Green");
+        addIfNotDup("Trạm sạc VinFast Chợ Hàn", "119 Trần Phú, Hải Châu, Đà Nẵng",
+                    16.068353, 108.224283, 2, 60.0f, "VinFast / V-Green");
     }
 
     // =====================================================================
@@ -365,6 +362,8 @@ namespace {
     MyQueue<TileCoord> g_tileReqQueue;
     MyQueue<TilePayload> g_tileDoneQueue;
     MyHashMap<int> g_tileRequested;
+    MyHashMap<long long> g_tileFailCooldown;
+    atomic<int> g_activeZoom(13);
     atomic<bool> g_running(false);
     vector<thread> g_tileWorkers;
 
@@ -389,10 +388,17 @@ namespace {
     RouteResult g_routeResult;
     string g_routeTargetId;
 
-    bool loadTileFromDiskOrNet(int z, int x, int y, vector<unsigned char>& outPng) {
-        outPng.clear();
+    bool isValidImageBytes(const vector<unsigned char>& data) {
+        if (data.size() < 64) return false;
+        bool isPng = (data[0] == 0x89 && data[1] == 0x50 && data[2] == 0x4E && data[3] == 0x47);
+        bool isJpg = (data[0] == 0xFF && data[1] == 0xD8 && data[2] == 0xFF);
+        return isPng || isJpg;
+    }
+
+    bool loadTileFromDiskOrNet(int z, int x, int y, vector<unsigned char>& outImg) {
+        outImg.clear();
         char fname[128];
-        snprintf(fname, sizeof(fname), "cache\\tiles\\%d_%d_%d.png", z, x, y);
+        snprintf(fname, sizeof(fname), "cache\\tiles_v3\\%d_%d_%d.tile", z, x, y);
 
         // 1. Kiem tra cache tren o cung truoc (toc do tuc thi + ho tro offline)
         {
@@ -401,37 +407,40 @@ namespace {
                 streamsize sz = in.tellg();
                 if (sz > 64) {
                     in.seekg(0, ios::beg);
-                    outPng.resize((size_t)sz);
-                    if (in.read((char*)outPng.data(), sz)) {
+                    outImg.resize((size_t)sz);
+                    if (in.read((char*)outImg.data(), sz) && isValidImageBytes(outImg)) {
                         return true;
                     }
-                    outPng.clear();
+                    outImg.clear();
                 }
             }
         }
 
-        // 2. Tai tu CartoDB Voyager (giao dien sang, ro dep, phan hoi nhanh ~0.2s)
-        const wchar_t* hosts[3] = {
-            L"a.basemaps.cartocdn.com",
-            L"b.basemaps.cartocdn.com",
-            L"c.basemaps.cartocdn.com"
-        };
-        int hostIdx = abs(x + y) % 3;
-        char pathBuf[128];
-        snprintf(pathBuf, sizeof(pathBuf), "/rastertiles/voyager/%d/%d/%d.png", z, x, y);
-        bool ok = httpGetBytes(hosts[hostIdx], asciiToWide(pathBuf), true, outPng, 6000);
+        // 2. Tai tu Esri World Street Map CDN (nhanh, on dinh, khong bi chan burst, khong can API Key)
+        char pathBuf[160];
+        snprintf(pathBuf, sizeof(pathBuf), "/ArcGIS/rest/services/World_Street_Map/MapServer/tile/%d/%d/%d", z, y, x);
+        bool ok = httpGetBytes(L"server.arcgisonline.com", asciiToWide(pathBuf), true, outImg, 6000);
+        if (ok && !isValidImageBytes(outImg)) ok = false;
 
-        // 3. Du phong sang OpenStreetMap Tile Server neu CartoDB khong phan hoi
+        // 3. Thu lai 1 lan neu mang chao dao, sau do du phong sang OpenStreetMap Standard
         if (!ok) {
+            this_thread::sleep_for(chrono::milliseconds(120));
+            outImg.clear();
+            ok = httpGetBytes(L"server.arcgisonline.com", asciiToWide(pathBuf), true, outImg, 6000);
+            if (ok && !isValidImageBytes(outImg)) ok = false;
+        }
+        if (!ok) {
+            outImg.clear();
             snprintf(pathBuf, sizeof(pathBuf), "/%d/%d/%d.png", z, x, y);
-            ok = httpGetBytes(L"tile.openstreetmap.org", asciiToWide(pathBuf), true, outPng, 6000);
+            ok = httpGetBytes(L"tile.openstreetmap.org", asciiToWide(pathBuf), true, outImg, 6000);
+            if (ok && !isValidImageBytes(outImg)) ok = false;
         }
 
         // 4. Luu cache xuong o cung neu tai thanh cong
-        if (ok && outPng.size() > 64) {
+        if (ok && isValidImageBytes(outImg)) {
             ofstream out(fname, ios::binary);
             if (out.is_open()) {
-                out.write((const char*)outPng.data(), (streamsize)outPng.size());
+                out.write((const char*)outImg.data(), (streamsize)outImg.size());
             }
             return true;
         }
@@ -448,6 +457,13 @@ namespace {
                 });
                 if (!g_running.load()) break;
                 if (!g_tileReqQueue.dequeue(req)) continue;
+
+                // Bo qua tile cua muc zoom cu neu nguoi dung vua zoom sang muc moi (uu tien vung dang xem)
+                int curZ = g_activeZoom.load();
+                if (req.z != curZ && abs(req.z - curZ) > 0) {
+                    g_tileRequested.remove(req.key);
+                    continue;
+                }
             }
 
             TilePayload payload;
@@ -459,7 +475,14 @@ namespace {
 
             {
                 lock_guard<mutex> lk(g_tileMutex);
-                g_tileDoneQueue.enqueue(payload);
+                if (payload.success) {
+                    g_tileFailCooldown.remove(req.key);
+                    g_tileDoneQueue.enqueue(payload);
+                } else {
+                    // Go khoi g_tileRequested + dat cooldown 2 giay de tu dong tai lai, KHONG bi trang xam vinh vien
+                    g_tileRequested.remove(req.key);
+                    g_tileFailCooldown.put(req.key, (long long)time(nullptr));
+                }
             }
         }
     }
@@ -473,9 +496,10 @@ namespace {
 void MapService::init() {
     if (g_running.load()) return;
     ensureCacheDir();
+    getOrCreateSession();
     g_running.store(true);
-    // Khoi dong 3 luong tai o ban do song song (khong chan 60 FPS)
-    for (int i = 0; i < 3; ++i) {
+    // Khoi dong 4 luong tai o ban do song song (Keep-Alive pooling)
+    for (int i = 0; i < 4; ++i) {
         g_tileWorkers.emplace_back(tileWorkerLoop);
     }
 }
@@ -488,6 +512,7 @@ void MapService::shutdown() {
         if (th.joinable()) th.join();
     }
     g_tileWorkers.clear();
+    closeSharedSession();
 }
 
 double MapService::haversineKm(double lat1, double lon1, double lat2, double lon2) {
@@ -500,6 +525,11 @@ double MapService::haversineKm(double lat1, double lon1, double lat2, double lon
                cos(rLat1) * cos(rLat2) * sin(dLon / 2.0) * sin(dLon / 2.0);
     double c = 2.0 * atan2(sqrt(a), sqrt(max(0.0, 1.0 - a)));
     return R * c;
+}
+
+bool MapService::isInDaNang(double lat, double lon) {
+    // Pham vi dia ly TP. Da Nang (loai tru Hoi An, Ha Noi, TP.HCM...)
+    return (lat >= 15.965 && lat <= 16.165 && lon >= 108.100 && lon <= 108.295);
 }
 
 void MapService::latLonToWorldPixel(double lat, double lon, int zoom, double& outX, double& outY) {
@@ -526,8 +556,8 @@ void MapService::requestCurrentLocationAsync() {
     if (g_locating.exchange(true)) return;
     thread([]() {
         UserLocation loc;
-        loc.lat = 16.0738;
-        loc.lon = 108.1499;
+        loc.lat = 16.075016;
+        loc.lon = 108.152724;
         loc.label = "ĐH Bách Khoa Đà Nẵng (Mặc định)";
         loc.fromApi = false;
 
@@ -571,37 +601,23 @@ bool MapService::pollLocationResult(UserLocation& outLoc) {
 // =====================================================================
 
 void MapService::requestVinFastStationsAsync(SyncRegion region, double refLat, double refLon) {
+    (void)region;
+    (void)refLat;
+    (void)refLon;
     if (g_syncing.exchange(true)) return;
 
-    thread([region, refLat, refLon]() {
+    thread([]() {
         MyVector<ApiStationInfo> results;
         int osmCount = 0;
 
-        // Xay dung vung tim kiem Nominatim theo khu vuc da chon
-        double minLon = 108.05, maxLon = 108.36, minLat = 15.90, maxLat = 16.20;
-        string qText = "VinFast";
-        string regionLabel = "Đà Nẵng";
+        // Chi gioi han nghiem ngat trong dia ban TP. Da Nang
+        const double minLon = 108.100, maxLon = 108.295;
+        const double minLat = 15.965,  maxLat = 16.165;
 
-        if (region == REGION_DANANG) {
-            minLon = 108.05; maxLon = 108.36; minLat = 15.90; maxLat = 16.20;
-            qText = "VinFast";
-            regionLabel = "Đà Nẵng";
-        } else if (region == REGION_NEARBY) {
-            minLon = refLon - 0.25; maxLon = refLon + 0.25;
-            minLat = refLat - 0.22; maxLat = refLat + 0.22;
-            qText = "VinFast";
-            regionLabel = "Quanh vị trí hiện tại";
-        } else if (region == REGION_HANOI) {
-            minLon = 105.68; maxLon = 106.02; minLat = 20.88; maxLat = 21.25;
-            qText = "trạm sạc VinFast";
-            regionLabel = "Hà Nội";
-        } else if (region == REGION_HCM) {
-            minLon = 106.52; maxLon = 106.90; minLat = 10.65; maxLat = 10.95;
-            qText = "trạm sạc VinFast";
-            regionLabel = "TP. Hồ Chí Minh";
-        }
+        // 1. Nap danh sach tram VinFast / V-Green da xac thuc toa do dat lien chinh xac tai Da Nang truoc
+        appendVerifiedVinFastStations(REGION_DANANG, results);
 
-        // Goi OpenStreetMap Nominatim API (khong can API key, phan hoi < 1 giay)
+        // 2. Goi OpenStreetMap Nominatim API bo sung cac diem VinFast khac trong dia ban Da Nang
         auto queryNominatim = [&](const string& queryStr) {
             ostringstream path;
             path << "/search?q=" << urlEncode(queryStr)
@@ -625,15 +641,16 @@ void MapService::requestVinFastStationsAsync(SyncRegion region, double refLat, d
                 if (!extractJsonDouble(objs[i], "lat", lat) || !extractJsonDouble(objs[i], "lon", lon)) {
                     continue;
                 }
-                // Loc dung tram sac (charging_station) hoac showroom/trung tam VinFast co tru sac
+                if (!MapService::isInDaNang(lat, lon)) continue;
+
                 bool isCharger = (typ == "charging_station");
                 bool isVfPoint = (cls == "amenity" || cls == "shop" || cls == "landuse");
                 if (!isCharger && !isVfPoint) continue;
 
-                // Kiem tra trung lap trong ban kinh 150m
+                // Khong them trung neu da co tram trong ban kinh 180m
                 bool dup = false;
                 for (size_t j = 0; j < results.size(); ++j) {
-                    if (MapService::haversineKm(results[j].lat, results[j].lon, lat, lon) < 0.15) {
+                    if (MapService::haversineKm(results[j].lat, results[j].lon, lat, lon) < 0.18) {
                         dup = true;
                         break;
                     }
@@ -642,8 +659,7 @@ void MapService::requestVinFastStationsAsync(SyncRegion region, double refLat, d
 
                 string addr = cleanAddress(disp, name);
                 string finalName = name.empty() ? "Trạm sạc VinFast" : name;
-                if (!Algorithm::containsBMH(finalName, "trạm") && !Algorithm::containsBMH(finalName, "tram")) {
-                    // Lay ten duong / quan de phan biet ro (neu doan dau chi la so nha thi ghep them ten duong)
+                if (!Algorithm::containsBMH(finalName, "tram")) {
                     size_t comma1 = addr.find(',');
                     string shortLoc = (comma1 != string::npos) ? addr.substr(0, comma1) : addr;
                     if (comma1 != string::npos && shortLoc.size() <= 8) {
@@ -671,23 +687,12 @@ void MapService::requestVinFastStationsAsync(SyncRegion region, double refLat, d
             }
         };
 
-        queryNominatim(qText);
-        if (qText != "trạm sạc VinFast") {
-            queryNominatim("trạm sạc VinFast");
-        }
-
-        // Bo sung du lieu tram VinFast / V-Green chuan cua khu vuc (khong trung toa do)
-        SyncRegion verifiedRegion = region;
-        if (region == REGION_NEARBY) {
-            if (MapService::haversineKm(refLat, refLon, 16.068, 108.221) < 50.0) verifiedRegion = REGION_DANANG;
-            else if (MapService::haversineKm(refLat, refLon, 21.028, 105.854) < 50.0) verifiedRegion = REGION_HANOI;
-            else if (MapService::haversineKm(refLat, refLon, 10.776, 106.700) < 50.0) verifiedRegion = REGION_HCM;
-        }
-        appendVerifiedVinFastStations(verifiedRegion, results);
+        queryNominatim("VinFast");
+        queryNominatim("trạm sạc VinFast");
 
         ostringstream msg;
-        msg << "Đã tải " << results.size() << " trạm VinFast tại " << regionLabel;
-        if (osmCount > 0) msg << " (" << osmCount << " từ OpenStreetMap API)";
+        msg << "Đã đồng bộ " << results.size() << " trạm VinFast tại Đà Nẵng";
+        if (osmCount > 0) msg << " (+" << osmCount << " từ OpenStreetMap API)";
 
         {
             lock_guard<mutex> lk(g_syncMutex);
@@ -834,6 +839,10 @@ string MapService::makeTileKey(int z, int x, int y) {
     return string(buf);
 }
 
+void MapService::setActiveZoom(int zoom) {
+    g_activeZoom.store(zoom);
+}
+
 void MapService::requestTile(int z, int x, int y) {
     if (!g_running.load()) init();
     int maxTile = (1 << z);
@@ -846,11 +855,23 @@ void MapService::requestTile(int z, int x, int y) {
         lock_guard<mutex> lk(g_tileMutex);
         int dummy = 0;
         if (g_tileRequested.get(key, dummy)) return;
+
+        // Cho cooldown 2 giay neu tile vua that bai, sau do tu dong tai lai
+        long long lastFail = 0;
+        if (g_tileFailCooldown.get(key, lastFail)) {
+            if ((long long)time(nullptr) - lastFail < 2) return;
+        }
+
         g_tileRequested.put(key, 1);
         TileCoord tc = { z, x, y, key };
         g_tileReqQueue.enqueue(tc);
     }
     g_tileCv.notify_one();
+}
+
+void MapService::markTileEvicted(const string& key) {
+    lock_guard<mutex> lk(g_tileMutex);
+    g_tileRequested.remove(key);
 }
 
 bool MapService::pollLoadedTile(TilePayload& outTile) {
@@ -862,13 +883,5 @@ void MapService::resetTileRequests() {
     lock_guard<mutex> lk(g_tileMutex);
     g_tileReqQueue.clear();
     g_tileRequested.clear();
-}
-
-void MapService::openGoogleMapsDirections(double fromLat, double fromLon, double toLat, double toLon) {
-    ostringstream url;
-    url << "https://www.google.com/maps/dir/?api=1&origin="
-        << formatCoordStr(fromLat) << "," << formatCoordStr(fromLon)
-        << "&destination=" << formatCoordStr(toLat) << "," << formatCoordStr(toLon)
-        << "&travelmode=driving";
-    ShellExecuteA(nullptr, "open", url.str().c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+    g_tileFailCooldown.clear();
 }

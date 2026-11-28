@@ -223,25 +223,56 @@ bool TextBox(Rectangle r, char* buf, int bufSize, const string& placeholder,
     bool submitted = false;
 
     if (focused && g_inputEnabled) {
+        bool ctrl = IsKeyDown(KEY_LEFT_CONTROL) || IsKeyDown(KEY_RIGHT_CONTROL);
+
+        // 1. Xu ly toan bo hang doi phim Backspace / Enter TRUOC khi doc GetCharPressed()
+        //    De tuong thich 100% voi bo go tieng Viet (UniKey / EVKey gui nhieu VK_BACK + Unicode cung frame)
+        int bsCount = 0;
+        int k = GetKeyPressed();
+        while (k != 0) {
+            if (k == KEY_BACKSPACE) {
+                bsCount++;
+            } else if (k == KEY_ENTER || k == KEY_KP_ENTER) {
+                submitted = true;
+            }
+            k = GetKeyPressed();
+        }
+
+        if (ctrl && (bsCount > 0 || IsKeyPressed(KEY_BACKSPACE))) {
+            buf[0] = '\0'; // Ctrl + Backspace: xoa nhanh toan bo o nhap
+        } else {
+            for (int b = 0; b < bsCount; ++b) utf8PopBack(buf);
+            if (bsCount == 0 && IsKeyPressedRepeat(KEY_BACKSPACE)) {
+                utf8PopBack(buf);
+            }
+        }
+
+        // 2. Nhan toan bo ky tu Unicode tu GetCharPressed() (ho tro go tieng Viet co dau day du)
         int len = (int)strlen(buf);
         int cp = GetCharPressed();
         while (cp > 0) {
-            bool ok = (cp >= 32);
-            if (numeric) ok = (cp >= '0' && cp <= '9') || cp == '.';
-            if (ok) {
-                int sz = 0;
-                const char* u = CodepointToUTF8(cp, &sz);
-                if (len + sz < bufSize) {
-                    memcpy(buf + len, u, (size_t)sz);
-                    len += sz;
-                    buf[len] = '\0';
+            if (!ctrl) {
+                bool ok = (cp >= 32 && cp != 127);
+                if (numeric) ok = (cp >= '0' && cp <= '9') || cp == '.';
+                if (ok) {
+                    int sz = 0;
+                    const char* u = CodepointToUTF8(cp, &sz);
+                    if (sz > 0 && len + sz < bufSize) {
+                        memcpy(buf + len, u, (size_t)sz);
+                        len += sz;
+                        buf[len] = '\0';
+                    }
                 }
             }
             cp = GetCharPressed();
         }
-        if (IsKeyPressed(KEY_BACKSPACE) || IsKeyPressedRepeat(KEY_BACKSPACE)) utf8PopBack(buf);
 
-        if ((IsKeyDown(KEY_LEFT_CONTROL) || IsKeyDown(KEY_RIGHT_CONTROL)) && IsKeyPressed(KEY_V)) {
+        // 3. Ho tro Ctrl+C (sao chep) & Ctrl+V (dan chuoi UTF-8)
+        if (ctrl && IsKeyPressed(KEY_C) && !(flags & TB_PASSWORD)) {
+            SetClipboardText(buf);
+        }
+
+        if (ctrl && IsKeyPressed(KEY_V)) {
             const char* clip = GetClipboardText();
             if (clip) {
                 len = (int)strlen(buf);
@@ -263,7 +294,6 @@ bool TextBox(Rectangle r, char* buf, int bufSize, const string& placeholder,
                 }
             }
         }
-        if (IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_KP_ENTER)) submitted = true;
     }
 
     float rad = S(RADIUS);
