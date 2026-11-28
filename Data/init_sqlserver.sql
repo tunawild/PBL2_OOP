@@ -65,6 +65,8 @@ BEGIN
         name      NVARCHAR(128) NOT NULL,
         address   NVARCHAR(256) NOT NULL,
         totalKWh  FLOAT         NOT NULL CONSTRAINT DF_Stations_TotalKWh DEFAULT (0.0),
+        latitude  FLOAT         NOT NULL CONSTRAINT DF_Stations_Latitude DEFAULT (0.0),
+        longitude FLOAT         NOT NULL CONSTRAINT DF_Stations_Longitude DEFAULT (0.0),
         CONSTRAINT PK_Stations PRIMARY KEY (stationId),
         CONSTRAINT CK_Stations_Id_NotEmpty CHECK (LEN(LTRIM(RTRIM(stationId))) > 0),
         CONSTRAINT CK_Stations_Name_NotEmpty CHECK (LEN(LTRIM(RTRIM(name))) > 0),
@@ -108,6 +110,8 @@ BEGIN
         availableBatteries INT           NOT NULL,
         swapFee            FLOAT         NOT NULL,
         totalKWh           FLOAT         NOT NULL CONSTRAINT DF_SwapStations_TotalKWh DEFAULT (0.0),
+        latitude           FLOAT         NOT NULL CONSTRAINT DF_SwapStations_Latitude DEFAULT (0.0),
+        longitude          FLOAT         NOT NULL CONSTRAINT DF_SwapStations_Longitude DEFAULT (0.0),
         CONSTRAINT PK_SwapStations PRIMARY KEY (stationId),
         CONSTRAINT CK_SwapStations_Id_NotEmpty CHECK (LEN(LTRIM(RTRIM(stationId))) > 0),
         CONSTRAINT CK_SwapStations_Name_NotEmpty CHECK (LEN(LTRIM(RTRIM(name))) > 0),
@@ -193,9 +197,9 @@ GO
 
 IF NOT EXISTS (SELECT 1 FROM dbo.Stations)
 BEGIN
-    INSERT INTO dbo.Stations (stationId, name, address, totalKWh) VALUES
-    (N'ST01', N'Tram Sac Bach Khoa', N'54 Nguyen Luong Bang, Lien Chieu, Da Nang', 34.65),
-    (N'ST02', N'Tram Sac Cau Rong',  N'Duong 2 Thang 9, Hai Chau, Da Nang',        18.50);
+    INSERT INTO dbo.Stations (stationId, name, address, totalKWh, latitude, longitude) VALUES
+    (N'ST01', N'Trạm Sạc VinFast Bách Khoa', N'54 Nguyễn Lương Bằng, Liên Chiểu, Đà Nẵng', 34.65, 16.0738, 108.1499),
+    (N'ST02', N'Trạm Sạc VinFast Cầu Rồng',  N'Đường 2 Tháng 9, Hải Châu, Đà Nẵng',        18.50, 16.0610, 108.2270);
 END
 GO
 
@@ -212,9 +216,9 @@ GO
 
 IF NOT EXISTS (SELECT 1 FROM dbo.SwapStations)
 BEGIN
-    INSERT INTO dbo.SwapStations (stationId, name, address, totalSlots, availableBatteries, swapFee, totalKWh) VALUES
-    (N'SW01', N'Tủ Đổi Pin Bách Khoa', N'54 Nguyễn Lương Bằng, Đà Nẵng',       12, 12, 25000, 0.00),
-    (N'SW02', N'Tủ Đổi Pin Cầu Rồng',  N'Đường 2 Tháng 9, Hải Châu, Đà Nẵng',  10, 7,  25000, 0.00);
+    INSERT INTO dbo.SwapStations (stationId, name, address, totalSlots, availableBatteries, swapFee, totalKWh, latitude, longitude) VALUES
+    (N'SW01', N'Tủ Đổi Pin Bách Khoa', N'54 Nguyễn Lương Bằng, Đà Nẵng',       12, 12, 25000, 0.00, 16.0744, 108.1512),
+    (N'SW02', N'Tủ Đổi Pin Cầu Rồng',  N'Đường 2 Tháng 9, Hải Châu, Đà Nẵng',  10, 7,  25000, 0.00, 16.0602, 108.2256);
 END
 GO
 

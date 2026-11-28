@@ -11,6 +11,7 @@
                 "main.cpp",
                 "EVC_System/Source Files/Models.cpp",
                 "EVC_System/Source Files/Database.cpp",
+                "EVC_System/Source Files/MapService.cpp",
                 "EVC_System/Source Files/Managers.cpp",
                 "EVC_System/Source Files/Theme.cpp",
                 "EVC_System/Source Files/UIComponents.cpp",
@@ -24,6 +25,7 @@
                 "-lgdi32",
                 "-lwinmm",
                 "-lodbc32",
+                "-lwinhttp",
                 "-o",
                 "${workspaceFolder}/EVC_System.exe"
             ],

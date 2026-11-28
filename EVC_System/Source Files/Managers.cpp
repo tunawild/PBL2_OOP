@@ -265,6 +265,7 @@ void StationManager::loadData() {
     swapIdIndex.clear();
 
     if (Database::loadStations(stations, swapStations)) {
+        ensureDefaultCoordinates();
         rebuildStationIndex();
         rebuildSwapIndex();
     } else {
@@ -394,6 +395,82 @@ string StationManager::generateNextPortId(const string& stationId) {
     char buf[16];
     sprintf(buf, "P%02d", maxId);
     return string(buf);
+}
+
+void StationManager::ensureDefaultCoordinates() {
+    auto assignFallback = [](StationBase& st, int idx, bool isSwap) {
+        if (st.hasCoordinates()) return;
+        string n = st.getName() + " " + st.getAddress();
+        if (Algorithm::containsBMH(n, "Bach Khoa") || Algorithm::containsBMH(n, "Bách Khoa") || Algorithm::containsBMH(n, "Nguyen Luong Bang") || Algorithm::containsBMH(n, "Nguyễn Lương Bằng")) {
+            st.setCoordinates(isSwap ? 16.0744 : 16.0738, isSwap ? 108.1512 : 108.1499);
+        } else if (Algorithm::containsBMH(n, "Cau Rong") || Algorithm::containsBMH(n, "Cầu Rồng") || Algorithm::containsBMH(n, "2 Thang 9") || Algorithm::containsBMH(n, "2 Tháng 9")) {
+            st.setCoordinates(isSwap ? 16.0602 : 16.0610, isSwap ? 108.2256 : 108.2270);
+        } else if (Algorithm::containsBMH(n, "Vincom") || Algorithm::containsBMH(n, "Ngo Quyen") || Algorithm::containsBMH(n, "Ngô Quyền")) {
+            st.setCoordinates(16.0721, 108.2305);
+        } else if (Algorithm::containsBMH(n, "Lotte")) {
+            st.setCoordinates(16.0342, 108.2292);
+        } else if (Algorithm::containsBMH(n, "San bay") || Algorithm::containsBMH(n, "Sân bay")) {
+            st.setCoordinates(16.0544, 108.2022);
+        } else {
+            // Rai deu quang trung tam Da Nang neu la tram them thu cong chua co GPS
+            double lat = 16.0620 + ((idx % 5) - 2) * 0.0085 + (isSwap ? 0.002 : 0.0);
+            double lon = 108.2100 + ((idx / 5) % 5 - 1) * 0.0110 + (isSwap ? -0.002 : 0.0);
+            st.setCoordinates(lat, lon);
+        }
+    };
+
+    for (size_t i = 0; i < stations.size(); ++i) {
+        assignFallback(stations[i], (int)i, false);
+    }
+    for (size_t i = 0; i < swapStations.size(); ++i) {
+        assignFallback(swapStations[i], (int)i, true);
+    }
+}
+
+int StationManager::syncStationsFromApi(const MyVector<ApiStationInfo>& apiList, int& outAdded, int& outUpdated) {
+    outAdded = 0;
+    outUpdated = 0;
+    for (size_t i = 0; i < apiList.size(); ++i) {
+        const ApiStationInfo& info = apiList[i];
+        ChargingStation* existing = nullptr;
+
+        for (size_t j = 0; j < stations.size(); ++j) {
+            bool nearCoord = stations[j].hasCoordinates() &&
+                             MapService::haversineKm(stations[j].getLatitude(), stations[j].getLongitude(), info.lat, info.lon) < 0.22;
+            bool sameName = Algorithm::containsBMH(stations[j].getName(), info.name) ||
+                            Algorithm::containsBMH(info.name, stations[j].getName());
+            if (nearCoord || sameName) {
+                existing = &stations[j];
+                break;
+            }
+        }
+
+        if (existing) {
+            existing->setCoordinates(info.lat, info.lon);
+            if (existing->getAddress().empty()) existing->setAddress(info.address);
+            outUpdated++;
+        } else {
+            string newId = generateNextStationId();
+            ChargingStation st(newId, info.name, info.address, 0.0f, info.lat, info.lon);
+            st.addPort(ChargingPort("P01", AC_STANDARD, 22.0f, 3500.0f, AVAILABLE, ""));
+            if (info.suggestedPorts >= 2) {
+                st.addPort(ChargingPort("P02", DC_FAST, 60.0f, 4200.0f, AVAILABLE, ""));
+            }
+            if (info.suggestedPorts >= 3) {
+                float pwr3 = (info.maxPowerKW >= 150.0f) ? 150.0f : 60.0f;
+                PortType t3 = (pwr3 >= 150.0f) ? DC_SUPERCHARGE : DC_FAST;
+                st.addPort(ChargingPort("P03", t3, pwr3, (t3 == DC_SUPERCHARGE ? 5000.0f : 4200.0f), AVAILABLE, ""));
+            }
+            if (info.suggestedPorts >= 4) {
+                float pwr4 = (info.maxPowerKW >= 250.0f) ? 250.0f : 150.0f;
+                st.addPort(ChargingPort("P04", DC_SUPERCHARGE, pwr4, (pwr4 >= 250.0f ? 5500.0f : 5000.0f), AVAILABLE, ""));
+            }
+            addStation(st);
+            outAdded++;
+        }
+    }
+    rebuildStationIndex();
+    return outAdded + outUpdated;
 }
 
 // --- Quan ly SwapStation (Tu doi pin) ---

@@ -243,10 +243,18 @@ namespace {
             L"name NVARCHAR(128) NOT NULL, "
             L"address NVARCHAR(256) NOT NULL, "
             L"totalKWh FLOAT NOT NULL CONSTRAINT DF_Stations_TotalKWh DEFAULT (0.0), "
+            L"latitude FLOAT NOT NULL CONSTRAINT DF_Stations_Latitude DEFAULT (0.0), "
+            L"longitude FLOAT NOT NULL CONSTRAINT DF_Stations_Longitude DEFAULT (0.0), "
             L"CONSTRAINT PK_Stations PRIMARY KEY (stationId), "
             L"CONSTRAINT CK_Stations_Id_NotEmpty CHECK (LEN(LTRIM(RTRIM(stationId))) > 0), "
             L"CONSTRAINT CK_Stations_Name_NotEmpty CHECK (LEN(LTRIM(RTRIM(name))) > 0), "
             L"CONSTRAINT CK_Stations_TotalKWh CHECK (totalKWh >= 0));",
+
+            L"IF COL_LENGTH(N'dbo.Stations', N'latitude') IS NULL "
+            L"ALTER TABLE dbo.Stations ADD latitude FLOAT NOT NULL CONSTRAINT DF_Stations_Latitude DEFAULT (0.0);",
+
+            L"IF COL_LENGTH(N'dbo.Stations', N'longitude') IS NULL "
+            L"ALTER TABLE dbo.Stations ADD longitude FLOAT NOT NULL CONSTRAINT DF_Stations_Longitude DEFAULT (0.0);",
 
             L"IF OBJECT_ID(N'dbo.Ports', N'U') IS NULL "
             L"CREATE TABLE dbo.Ports ("
@@ -276,6 +284,8 @@ namespace {
             L"availableBatteries INT NOT NULL, "
             L"swapFee FLOAT NOT NULL, "
             L"totalKWh FLOAT NOT NULL CONSTRAINT DF_SwapStations_TotalKWh DEFAULT (0.0), "
+            L"latitude FLOAT NOT NULL CONSTRAINT DF_SwapStations_Latitude DEFAULT (0.0), "
+            L"longitude FLOAT NOT NULL CONSTRAINT DF_SwapStations_Longitude DEFAULT (0.0), "
             L"CONSTRAINT PK_SwapStations PRIMARY KEY (stationId), "
             L"CONSTRAINT CK_SwapStations_Id_NotEmpty CHECK (LEN(LTRIM(RTRIM(stationId))) > 0), "
             L"CONSTRAINT CK_SwapStations_Name_NotEmpty CHECK (LEN(LTRIM(RTRIM(name))) > 0), "
@@ -283,6 +293,12 @@ namespace {
             L"CONSTRAINT CK_SwapStations_AvailableBatteries CHECK (availableBatteries >= 0 AND availableBatteries <= totalSlots), "
             L"CONSTRAINT CK_SwapStations_SwapFee CHECK (swapFee > 0), "
             L"CONSTRAINT CK_SwapStations_TotalKWh CHECK (totalKWh >= 0));",
+
+            L"IF COL_LENGTH(N'dbo.SwapStations', N'latitude') IS NULL "
+            L"ALTER TABLE dbo.SwapStations ADD latitude FLOAT NOT NULL CONSTRAINT DF_SwapStations_Latitude DEFAULT (0.0);",
+
+            L"IF COL_LENGTH(N'dbo.SwapStations', N'longitude') IS NULL "
+            L"ALTER TABLE dbo.SwapStations ADD longitude FLOAT NOT NULL CONSTRAINT DF_SwapStations_Longitude DEFAULT (0.0);",
 
             L"IF OBJECT_ID(N'dbo.Sessions', N'U') IS NULL "
             L"CREATE TABLE dbo.Sessions ("
@@ -389,6 +405,14 @@ namespace {
         SQLRETURN rc = SQLGetData(hStmt, col, SQL_C_DOUBLE, &val, 0, &ind);
         if (!SQL_SUCCEEDED(rc) || ind == SQL_NULL_DATA) return 0.0f;
         return (float)val;
+    }
+
+    double getColDouble(SQLHSTMT hStmt, SQLUSMALLINT col) {
+        SQLDOUBLE val = 0.0;
+        SQLLEN ind = 0;
+        SQLRETURN rc = SQLGetData(hStmt, col, SQL_C_DOUBLE, &val, 0, &ind);
+        if (!SQL_SUCCEEDED(rc) || ind == SQL_NULL_DATA) return 0.0;
+        return (double)val;
     }
 
     // --- Helper bind tham so NVARCHAR cho Prepared Statement ---
@@ -543,7 +567,7 @@ namespace {
     bool insertStationsAndPorts(const MyVector<ChargingStation>& stations) {
         SQLHSTMT hStmt = SQL_NULL_HSTMT;
         if (!SQL_SUCCEEDED(SQLAllocHandle(SQL_HANDLE_STMT, g_hDbc, &hStmt))) return false;
-        const wchar_t* sqlSt = L"INSERT INTO dbo.Stations (stationId, name, address, totalKWh) VALUES (?, ?, ?, ?)";
+        const wchar_t* sqlSt = L"INSERT INTO dbo.Stations (stationId, name, address, totalKWh, latitude, longitude) VALUES (?, ?, ?, ?, ?, ?)";
         if (!SQL_SUCCEEDED(SQLPrepareW(hStmt, (SQLWCHAR*)sqlSt, SQL_NTS))) {
             g_lastError = extractOdbcError(SQL_HANDLE_STMT, hStmt);
             SQLFreeHandle(SQL_HANDLE_STMT, hStmt);
@@ -556,10 +580,14 @@ namespace {
             pName.set(st.getName());
             pAddr.set(st.getAddress());
             SQLDOUBLE totalKWh = (SQLDOUBLE)st.getTotalKWh();
+            SQLDOUBLE lat = (SQLDOUBLE)st.getLatitude();
+            SQLDOUBLE lon = (SQLDOUBLE)st.getLongitude();
             bindWStr(hStmt, 1, pId, 32);
             bindWStr(hStmt, 2, pName, 128);
             bindWStr(hStmt, 3, pAddr, 256);
             bindDouble(hStmt, 4, totalKWh);
+            bindDouble(hStmt, 5, lat);
+            bindDouble(hStmt, 6, lon);
             if (!SQL_SUCCEEDED(SQLExecute(hStmt))) {
                 g_lastError = extractOdbcError(SQL_HANDLE_STMT, hStmt);
                 SQLFreeHandle(SQL_HANDLE_STMT, hStmt);
@@ -619,8 +647,8 @@ namespace {
         if (!SQL_SUCCEEDED(SQLAllocHandle(SQL_HANDLE_STMT, g_hDbc, &hStmt))) return false;
         const wchar_t* sql =
             L"INSERT INTO dbo.SwapStations "
-            L"(stationId, name, address, totalSlots, availableBatteries, swapFee, totalKWh) "
-            L"VALUES (?, ?, ?, ?, ?, ?, ?)";
+            L"(stationId, name, address, totalSlots, availableBatteries, swapFee, totalKWh, latitude, longitude) "
+            L"VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)";
         if (!SQL_SUCCEEDED(SQLPrepareW(hStmt, (SQLWCHAR*)sql, SQL_NTS))) {
             g_lastError = extractOdbcError(SQL_HANDLE_STMT, hStmt);
             SQLFreeHandle(SQL_HANDLE_STMT, hStmt);
@@ -636,6 +664,8 @@ namespace {
             SQLINTEGER avail = (SQLINTEGER)sw.getAvailableBatteries();
             SQLDOUBLE fee = (SQLDOUBLE)sw.getSwapFee();
             SQLDOUBLE totalKWh = (SQLDOUBLE)sw.getTotalKWh();
+            SQLDOUBLE lat = (SQLDOUBLE)sw.getLatitude();
+            SQLDOUBLE lon = (SQLDOUBLE)sw.getLongitude();
 
             bindWStr(hStmt, 1, pId, 32);
             bindWStr(hStmt, 2, pName, 128);
@@ -644,6 +674,8 @@ namespace {
             bindInt(hStmt, 5, avail);
             bindDouble(hStmt, 6, fee);
             bindDouble(hStmt, 7, totalKWh);
+            bindDouble(hStmt, 8, lat);
+            bindDouble(hStmt, 9, lon);
 
             if (!SQL_SUCCEEDED(SQLExecute(hStmt))) {
                 g_lastError = extractOdbcError(SQL_HANDLE_STMT, hStmt);
@@ -898,7 +930,7 @@ bool Database::loadStations(MyVector<ChargingStation>& stations, MyVector<SwapSt
     {
         SQLHSTMT hStmt = SQL_NULL_HSTMT;
         if (!SQL_SUCCEEDED(SQLAllocHandle(SQL_HANDLE_STMT, g_hDbc, &hStmt))) return false;
-        const wchar_t* sql = L"SELECT stationId, name, address, totalKWh FROM dbo.Stations ORDER BY stationId";
+        const wchar_t* sql = L"SELECT stationId, name, address, totalKWh, latitude, longitude FROM dbo.Stations ORDER BY stationId";
         if (!SQL_SUCCEEDED(SQLExecDirectW(hStmt, (SQLWCHAR*)sql, SQL_NTS))) {
             g_lastError = extractOdbcError(SQL_HANDLE_STMT, hStmt);
             SQLFreeHandle(SQL_HANDLE_STMT, hStmt);
@@ -909,7 +941,9 @@ bool Database::loadStations(MyVector<ChargingStation>& stations, MyVector<SwapSt
             string name = getColStr(hStmt, 2);
             string addr = getColStr(hStmt, 3);
             float totalKWh = getColFloat(hStmt, 4);
-            stations.push_back(ChargingStation(id, name, addr, totalKWh));
+            double lat = getColDouble(hStmt, 5);
+            double lon = getColDouble(hStmt, 6);
+            stations.push_back(ChargingStation(id, name, addr, totalKWh, lat, lon));
             stIndex.put(id, stations.size() - 1);
         }
         SQLFreeHandle(SQL_HANDLE_STMT, hStmt);
@@ -951,7 +985,7 @@ bool Database::loadStations(MyVector<ChargingStation>& stations, MyVector<SwapSt
         SQLHSTMT hStmt = SQL_NULL_HSTMT;
         if (!SQL_SUCCEEDED(SQLAllocHandle(SQL_HANDLE_STMT, g_hDbc, &hStmt))) return false;
         const wchar_t* sql =
-            L"SELECT stationId, name, address, totalSlots, availableBatteries, swapFee, totalKWh "
+            L"SELECT stationId, name, address, totalSlots, availableBatteries, swapFee, totalKWh, latitude, longitude "
             L"FROM dbo.SwapStations ORDER BY stationId";
         if (!SQL_SUCCEEDED(SQLExecDirectW(hStmt, (SQLWCHAR*)sql, SQL_NTS))) {
             g_lastError = extractOdbcError(SQL_HANDLE_STMT, hStmt);
@@ -966,7 +1000,9 @@ bool Database::loadStations(MyVector<ChargingStation>& stations, MyVector<SwapSt
             int avail = getColInt(hStmt, 5);
             float fee = getColFloat(hStmt, 6);
             float totalKWh = getColFloat(hStmt, 7);
-            swapStations.push_back(SwapStation(id, name, addr, slots, avail, fee, totalKWh));
+            double lat = getColDouble(hStmt, 8);
+            double lon = getColDouble(hStmt, 9);
+            swapStations.push_back(SwapStation(id, name, addr, slots, avail, fee, totalKWh, lat, lon));
         }
         SQLFreeHandle(SQL_HANDLE_STMT, hStmt);
     }

@@ -289,20 +289,25 @@ bool ChargingPort::operator==(const string& pId) const {
 // CAI DAT LOP STATION BASE, CHARGING STATION & SWAP STATION
 // =====================================================================
 
-StationBase::StationBase() : stationId(""), name(""), address(""), meter(0.0f) {}
+StationBase::StationBase() : stationId(""), name(""), address(""), meter(0.0f), latitude(0.0), longitude(0.0) {}
 
-StationBase::StationBase(const string& id, const string& n, const string& addr, float totalKWh)
-    : stationId(id), name(n), address(addr), meter(totalKWh) {}
+StationBase::StationBase(const string& id, const string& n, const string& addr, float totalKWh,
+                         double lat, double lon)
+    : stationId(id), name(n), address(addr), meter(totalKWh), latitude(lat), longitude(lon) {}
 
 string StationBase::getStationId() const { return stationId; }
 string StationBase::getName() const { return name; }
 string StationBase::getAddress() const { return address; }
 float StationBase::getTotalKWh() const { return meter.getTotalKWh(); }
+double StationBase::getLatitude() const { return latitude; }
+double StationBase::getLongitude() const { return longitude; }
+bool StationBase::hasCoordinates() const { return (latitude != 0.0 || longitude != 0.0); }
 
 void StationBase::setName(const string& n) { name = n; }
 void StationBase::setAddress(const string& addr) { address = addr; }
 void StationBase::setTotalKWh(float kwh) { meter.setTotalKWh(kwh); }
 void StationBase::addMeterKWh(float kwh) { meter.addKWh(kwh); }
+void StationBase::setCoordinates(double lat, double lon) { latitude = lat; longitude = lon; }
 
 bool StationBase::operator==(const StationBase& other) const {
     return stationId == other.stationId;
@@ -315,8 +320,9 @@ bool StationBase::operator==(const string& stId) const {
 // --- ChargingStation ---
 ChargingStation::ChargingStation() : StationBase() {}
 
-ChargingStation::ChargingStation(const string& id, const string& n, const string& addr, float totalKWh)
-    : StationBase(id, n, addr, totalKWh) {}
+ChargingStation::ChargingStation(const string& id, const string& n, const string& addr, float totalKWh,
+                                 double lat, double lon)
+    : StationBase(id, n, addr, totalKWh, lat, lon) {}
 
 const MyVector<ChargingPort>& ChargingStation::getPorts() const { return ports; }
 MyVector<ChargingPort>& ChargingStation::getPorts() { return ports; }
@@ -366,8 +372,9 @@ SwapStation::SwapStation()
     : StationBase(), totalSlots(10), availableBatteries(8), swapFee(25000.0f) {}
 
 SwapStation::SwapStation(const string& id, const string& n, const string& addr,
-                         int slots, int avail, float fee, float totalKWh)
-    : StationBase(id, n, addr, totalKWh),
+                         int slots, int avail, float fee, float totalKWh,
+                         double lat, double lon)
+    : StationBase(id, n, addr, totalKWh, lat, lon),
       totalSlots(slots > 0 ? slots : 10),
       availableBatteries(avail >= 0 ? avail : 0),
       swapFee(fee > 0.0f ? fee : 25000.0f)

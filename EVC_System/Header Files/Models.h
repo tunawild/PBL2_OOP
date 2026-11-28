@@ -805,21 +805,28 @@ protected:
     string name;            // Ten tram
     string address;         // Dia chi tram
     ElectricMeter meter;    // Dong ho dien do tong kWh cua tram
+    double latitude;        // Vi do GPS (WGS84)
+    double longitude;       // Kinh do GPS (WGS84)
 
 public:
     StationBase();
-    StationBase(const string& id, const string& n, const string& addr, float totalKWh = 0.0f);
+    StationBase(const string& id, const string& n, const string& addr, float totalKWh = 0.0f,
+                double lat = 0.0, double lon = 0.0);
     virtual ~StationBase() = default;
 
     string getStationId() const;
     string getName() const;
     string getAddress() const;
     float getTotalKWh() const;
+    double getLatitude() const;
+    double getLongitude() const;
+    bool hasCoordinates() const;
 
     void setName(const string& n);
     void setAddress(const string& addr);
     void setTotalKWh(float kwh);
     void addMeterKWh(float kwh);
+    void setCoordinates(double lat, double lon);
 
     bool operator==(const StationBase& other) const;
     bool operator==(const string& stId) const;
@@ -839,7 +846,8 @@ private:
 
 public:
     ChargingStation();
-    ChargingStation(const string& id, const string& n, const string& addr, float totalKWh = 0.0f);
+    ChargingStation(const string& id, const string& n, const string& addr, float totalKWh = 0.0f,
+                    double lat = 0.0, double lon = 0.0);
 
     const MyVector<ChargingPort>& getPorts() const;
     MyVector<ChargingPort>& getPorts();
@@ -868,7 +876,8 @@ private:
 public:
     SwapStation();
     SwapStation(const string& id, const string& n, const string& addr,
-                int slots = 10, int avail = 8, float fee = 25000.0f, float totalKWh = 0.0f);
+                int slots = 10, int avail = 8, float fee = 25000.0f, float totalKWh = 0.0f,
+                double lat = 0.0, double lon = 0.0);
 
     int getTotalSlots() const;
     int getAvailableBatteries() const;

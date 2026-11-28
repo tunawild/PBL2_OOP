@@ -1,5 +1,6 @@
 #pragma once
 #include "Managers.h"
+#include "MapService.h"
 #include "Theme.h"
 #include "UIComponents.h"
 #include "raylib.h"
@@ -18,6 +19,7 @@ enum AppState {
     STATE_LOGIN,                // Man hinh Dang nhap
     STATE_ADMIN_DASHBOARD,      // Man hinh Tong quan (Dashboard) cho Admin
     STATE_ADMIN_STATIONS,       // Man hinh Quan ly tram sac & tu doi pin cho Admin
+    STATE_ADMIN_MAP,            // Man hinh Ban do tram sac VinFast & Chi duong cho Admin
     STATE_ADMIN_CUSTOMERS,      // Man hinh Quan ly khach hang & nap tien cho Admin
     STATE_ADMIN_INVOICES,       // Man hinh Quan ly hoa don toan he thong cho Admin
     STATE_CUSTOMER_MENU,        // Man hinh Menu chinh cho Khach hang
@@ -196,6 +198,37 @@ private:
     float receiptFinalBatPct;
     string receiptStopReason;
 
+    // --- Trang thai Ban do, Chi duong (OSRM) & Dong bo API VinFast ---
+    struct CachedTile {
+        string key;
+        Texture2D tex;
+        unsigned int lastUsedFrame;
+    };
+    MyVector<CachedTile> tileCache;
+    MyHashMap<size_t> tileCacheIndex;
+    unsigned int mapFrameCounter;
+
+    double mapCenterLat;
+    double mapCenterLon;
+    int mapZoom;
+    bool mapDragging;
+    Vector2 mapDragStartMouse;
+    double mapDragStartWorldX;
+    double mapDragStartWorldY;
+    bool mapPickLocationMode;
+    bool mapAutoLocated;
+
+    UserLocation userLocation;
+    string selectedMapStationId;
+    bool selectedMapIsSwap;
+    RouteResult activeRoute;
+    string activeRouteStationId;
+    char mapSearch[128];
+    float scrollMapList;
+
+    bool showApiSyncPanel;
+    int selectedSyncRegion;     // 0: Da Nang, 1: Quanh vi tri toi, 2: Ha Noi, 3: TP.HCM
+
     // --- Hop thoai xac nhan thao tac nguy hiem (Xoa / Dang xuat) ---
     enum ConfirmAction {
         CONFIRM_NONE = 0,
@@ -226,12 +259,20 @@ private:
     void DrawLogin();
     void DrawAdminDashboard();
     void DrawAdminStations();
+    void DrawAdminMap();
     void DrawAdminCustomers();
     void DrawAdminInvoices();
 
     void DrawCustomerMenu();
     void DrawCustomerCharging();
     void DrawCustomerReceipt();
+
+    void DrawStationMapPanel(Rectangle area, bool isAdmin);
+    void PollMapAsyncEvents();
+    void SelectMapStation(const string& stationId, bool isSwap, bool centerOnMap);
+    void FocusNearestStation(bool requireAvailable);
+    void FitMapToPoints(double lat1, double lon1, double lat2, double lon2, float mapW, float mapH);
+    void UnloadTileCache();
 
     void DrawAdminSidebar();
     void DrawAdminHeader(const string& pageTitle, const string& subtitle);

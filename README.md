@@ -9,7 +9,7 @@
 ### Yêu cầu môi trường
 - **Hệ điều hành**: Windows.
 - **Trình biên dịch**: `g++` hỗ trợ chuẩn **C++11** (khuyến nghị MSYS2 MinGW-w64 / UCRT64).
-- **Thư viện**: **Raylib** (`raylib`, `opengl32`, `gdi32`, `winmm`).
+- **Thư viện**: **Raylib** (`raylib`, `opengl32`, `gdi32`, `winmm`), **Windows ODBC** (`odbc32`), **WinHTTP** (`winhttp`).
 
 ### Cách 1: Chạy bằng `build.bat` (Nhanh nhất)
 Mở Terminal / PowerShell tại thư mục gốc của dự án và chạy:
@@ -50,13 +50,19 @@ Dữ liệu tài khoản nằm trong thư mục `Data/`. Bạn có thể dùng n
 ### Phân hệ Quản trị viên (Admin)
 - **Tổng quan (Dashboard)**: Thống kê trực quan số cổng trống, cổng đang sạc, tổng khách hàng, doanh thu và lưới trạng thái thời gian thực của từng cổng sạc / tủ đổi pin.
 - **Trạm sạc & Tủ đổi pin**:
-  - Thêm, sửa, xóa trạm sạc và tủ đổi pin.
+  - **Đồng bộ trạm sạc VinFast / V-Green từ API bản đồ** (*OpenStreetMap Nominatim API* + tọa độ chuẩn theo khu vực: Đà Nẵng, Quanh vị trí hiện tại, Hà Nội, TP. HCM), tự động khởi tạo trụ sạc AC/DC/Supercharge và lưu vào SQL Server.
+  - Vẫn hỗ trợ thêm, sửa, xóa thủ công trạm sạc và tủ đổi pin khi cần demo.
   - Thêm/xóa cổng sạc (`AC Standard`, `DC Fast`, `Supercharge`), cập nhật đơn giá, chuyển trạng thái **Trống / Bảo trì**.
   - Nạp đầy lại toàn bộ pin cho tủ đổi pin xe máy.
+- **Bản đồ trạm sạc**: Xem toàn bộ mạng lưới trạm sạc & tủ đổi pin trên bản đồ tương tác (kéo, phóng to/thu nhỏ, định vị hiện tại, tìm đường thực tế OSRM, đồng bộ API).
 - **Khách hàng**: Thêm, sửa, xóa khách hàng; tìm kiếm theo tên/SĐT/biển số; sắp xếp theo số dư ví; **nạp tiền vào ví điện tử**.
 - **Hóa đơn & Thanh toán**: Tra cứu lịch sử hóa đơn toàn hệ thống, lọc theo từ khóa và sắp xếp theo số tiền hoặc thời gian.
 
 ### Phân hệ Khách hàng (Customer)
+- **Bản đồ & Chỉ đường thời gian thực**:
+  - Hiển thị bản đồ tương tác ngay trong ứng dụng (*CartoDB Voyager / OpenStreetMap Tiles*, có bộ nhớ đệm ổ cứng `cache/tiles/`).
+  - Tự động định vị vị trí hiện tại qua **IP Geolocation API** hoặc cho phép **click đặt vị trí xuất phát bất kỳ trên bản đồ**.
+  - Sắp xếp danh sách trạm gần nhất theo công thức **Haversine**, vẽ **tuyến đường bộ thực tế (OSRM Routing API)** kèm quãng đường (`km`) & thời gian dự kiến (`phút`), hỗ trợ mở nhanh **Google Maps** và nhấn **Bắt đầu sạc / Đổi pin ngay** trên bản đồ.
 - **Sạc điện trực tiếp** *(Ô tô điện & Xe máy điện)*:
   - Chọn cổng sạc đang trống -> Nhấn **Bắt đầu sạc** *(yêu cầu pin < 100% và ví >= 10.000 VND)*.
   - Theo dõi % pin, điện năng nạp (kWh) và chi phí theo thời gian thực *(tốc độ mô phỏng nhanh gấp 60 lần: 1 giây thực = 1 phút sạc)*.
@@ -91,6 +97,7 @@ Toàn bộ cấu trúc dữ liệu và thuật toán cốt lõi đều được 
 | **5. Tìm kiếm nhị phân `Binary Search`** | `MyVector<T>::binarySearch` trong `Models.h` | - Chia đôi khoảng tìm kiếm `[left, right]` trên mảng đã được sắp xếp tăng dần theo khóa.<br>- Hỗ trợ tra cứu nhanh bản ghi theo khóa thứ tự (như timestamp hoặc mã tăng dần). | - Thời gian: `O(log n)`<br>- Không gian: `O(1)` |
 | **6. Cắt tỉa vùng nhìn `Viewport Culling`** | `UI::Table::Begin` trong `UIComponents.cpp`, `UI.cpp` | - Tính trực tiếp chỉ số dòng đầu và dòng cuối nằm trong khung cuộn: `firstRow = floor((scroll - rowH) / rowH)` và `lastRow = ceil((scroll + viewH) / rowH)`.<br>- Chỉ vẽ đúng `k` dòng đang hiển thị trên màn hình thay vì duyệt toàn bộ `n` dòng của bảng ở mỗi frame. | - Thời gian vẽ mỗi frame: `O(k)` với `k << n` |
 | **7. Mô phỏng sạc & Kẹp biên kép**<br>*(Dual-Constraint Clamping)* | `Managers.cpp` (`endSession`), `UI.cpp` (`DrawCustomerCharging`) | - Tính điện năng nạp theo thời gian thực (`giờ mô phỏng = giây thực * 60 / 3600`).<br>- Kiểm soát và tự ngắt theo **2 ngưỡng ràng buộc đồng thời**: dung lượng pin còn thiếu (`maxNeededKWh`) và số dư ví khả dụng (`balance / pricePerKWh`). | - Thời gian mỗi frame: `O(1)` |
+| **8. Định vị địa lý `Haversine` & Chiếu bản đồ `Web Mercator (EPSG:3857)`** | `MapService.cpp`, `UI.cpp` | - Tính khoảng cách cầu chính xác (`haversineKm`) giữa vị trí hiện tại và từng trạm để sắp xếp trạm gần nhất (`MergeSort`) và khử trùng lặp khi đồng bộ API.<br>- Chuyển đổi 2 chiều tọa độ GPS `(lat, lon)` <-> tọa độ pixel bản đồ (Slippy Map Tiles) và gọi **OSRM API** vẽ đường bộ thực tế không chặn luồng 60 FPS (đa luồng `Worker Threads` + `MyQueue` + LRU `TileCache`). | - Chiếu tọa độ / Haversine: `O(1)`<br>- Tra cứu Tile Cache: `O(1)` |
 
 ---
 
@@ -178,7 +185,8 @@ Các file trong thư mục `Data/` sử dụng ký tự **`|`** để phân tác
 | :--- | :--- |
 | Khởi tạo cửa sổ, FPS, tự động lưu khi thoát | `main.cpp` |
 | Cấu trúc dữ liệu (`MyVector`, `MyHashMap`, `MyQueue`), thuật toán (`QuickSort`, `MergeSort`, `Boyer-Moore-Horspool`, `BinarySearch`) & các lớp OOP | `Models.h`, `Models.cpp` |
-| Logic đăng nhập, thêm/sửa/xóa, sạc điện, đổi pin, đọc/ghi CSV | `Managers.h`, `Managers.cpp` |
+| Logic đăng nhập, thêm/sửa/xóa, sạc điện, đổi pin, đồng bộ trạm API & lưu SQL Server | `Managers.h`, `Managers.cpp`, `Database.h`, `Database.cpp` |
+| API bản đồ, tải Tile, định vị IP, đồng bộ trạm VinFast (OSM) & chỉ đường OSRM | `MapService.h`, `MapService.cpp` |
 | Bảng màu, cỡ chữ, tỷ lệ co giãn màn hình | `Theme.h`, `Theme.cpp` |
 | Nút bấm, ô nhập liệu, bảng dữ liệu, hộp thoại, thông báo Toast | `UIComponents.h`, `UIComponents.cpp` |
 | Giao diện các màn hình Đăng nhập, Admin, Khách hàng | `UI.h`, `UI.cpp` |

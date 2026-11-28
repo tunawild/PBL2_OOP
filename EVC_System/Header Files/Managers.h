@@ -1,5 +1,6 @@
 #pragma once
 #include "Models.h"
+#include "MapService.h"
 #include <string>
 
 using namespace std;
@@ -92,6 +93,17 @@ public:
 
     string generateNextStationId();
     string generateNextPortId(const string& stationId);
+
+    /**
+     * @brief Dong bo danh sach tram sac VinFast / V-Green tu API vao he thong
+     * (cap nhat toa do cho tram cu, them tram moi kem cong sac tieu chuan)
+     */
+    int syncStationsFromApi(const MyVector<ApiStationInfo>& apiList, int& outAdded, int& outUpdated);
+
+    /**
+     * @brief Tu dong bo sung toa do GPS cho cac tram cu trong SQL Server chua co lat/lon
+     */
+    void ensureDefaultCoordinates();
 
     // --- Quan ly Tram/Tu doi pin (SwapStation) ---
     MyVector<SwapStation>& getSwapStations();

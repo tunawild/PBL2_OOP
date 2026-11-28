@@ -98,11 +98,17 @@ AppUI::AppUI(UserManager& u, StationManager& s, SessionManager& se)
       errProfileName(""), errProfileBattery(""), errProfileBatPct(""), errOldPass(""), errNewPass(""),
       receiptInvoiceId(""), receiptStationName(""), receiptPortId(""), receiptKWh(0.0f), receiptCost(0.0f),
       receiptRemainingBal(0.0f), receiptFinalBatPct(0.0f), receiptStopReason(""),
+      mapFrameCounter(0), mapCenterLat(16.0650), mapCenterLon(108.1950), mapZoom(13),
+      mapDragging(false), mapDragStartMouse{ 0.0f, 0.0f }, mapDragStartWorldX(0.0), mapDragStartWorldY(0.0),
+      mapPickLocationMode(false), mapAutoLocated(false),
+      selectedMapStationId(""), selectedMapIsSwap(false), activeRouteStationId(""),
+      scrollMapList(0.0f), showApiSyncPanel(false), selectedSyncRegion(0),
       pendingConfirm(CONFIRM_NONE), confirmTitle(""), confirmMessage(""), confirmOkLabel(""),
       confirmTargetId1(""), confirmTargetId2("")
 {
     uiFont.texture.id = 0;
     loginBgTexture.id = 0;
+    memset(mapSearch, 0, sizeof(mapSearch));
 
     memset(loginUsername, 0, sizeof(loginUsername));
     memset(loginPassword, 0, sizeof(loginPassword));
@@ -154,6 +160,8 @@ AppUI::AppUI(UserManager& u, StationManager& s, SessionManager& se)
 }
 
 AppUI::~AppUI() {
+    MapService::shutdown();
+    UnloadTileCache();
     Theme::UnloadFonts();
     if (loginBgTexture.id != 0) {
         UnloadTexture(loginBgTexture);
@@ -164,6 +172,8 @@ AppUI::~AppUI() {
 void AppUI::Init() {
     Theme::LoadFonts();
     uiFont = Theme::GetFont(Theme::REGULAR, S(Theme::FS_BODY));
+    MapService::init();
+    MapService::requestCurrentLocationAsync();
 
     if (FileExists("assets/login_bg.png")) {
         loginBgTexture = LoadTexture("assets/login_bg.png");
@@ -248,11 +258,13 @@ void AppUI::UpdateDrawFrame() {
 
     bool modalOpen = (showTopupModal || pendingConfirm != CONFIRM_NONE);
     UI::SetInputEnabled(!modalOpen);
+    PollMapAsyncEvents();
 
     switch (currentState) {
         case STATE_LOGIN:             DrawLogin(); break;
         case STATE_ADMIN_DASHBOARD:   DrawAdminDashboard(); break;
         case STATE_ADMIN_STATIONS:    DrawAdminStations(); break;
+        case STATE_ADMIN_MAP:         DrawAdminMap(); break;
         case STATE_ADMIN_CUSTOMERS:   DrawAdminCustomers(); break;
         case STATE_ADMIN_INVOICES:    DrawAdminInvoices(); break;
         case STATE_CUSTOMER_MENU:     DrawCustomerMenu(); break;
@@ -564,6 +576,11 @@ void AppUI::DrawAdminSidebar() {
     }
     navY += navH + navGap;
 
+    if (UI::NavItem(Rectangle{ padX, navY, sideW - 2.0f * padX, navH }, "Bản đồ trạm sạc", currentState == STATE_ADMIN_MAP)) {
+        currentState = STATE_ADMIN_MAP;
+    }
+    navY += navH + navGap;
+
     if (UI::NavItem(Rectangle{ padX, navY, sideW - 2.0f * padX, navH }, "Khách hàng", currentState == STATE_ADMIN_CUSTOMERS)) {
         currentState = STATE_ADMIN_CUSTOMERS;
         showAddCustomerForm = false;
@@ -772,13 +789,28 @@ void AppUI::DrawAdminStations() {
                 sm.getTotalStations(), sm.getTotalPorts(), sm.getTotalSwapStations()),
                 startX, barY + S(10.0f), S(16.5f), TEXT_SECONDARY, BOLD);
 
-    float btnW = S(195.0f);
+    float btnW = S(178.0f);
+    float apiBtnW = S(205.0f);
     float btnH = S(42.0f);
-    if (UI::Button(Rectangle{ startX + contentW - 2.0f * btnW - S(12.0f), barY, btnW, btnH },
+    float btnGap = S(10.0f);
+    float addStX = startX + contentW - btnW;
+    float addSwX = addStX - btnGap - btnW;
+    float apiBtnX = addSwX - btnGap - apiBtnW;
+
+    bool isSyncing = MapService::isSyncingStations();
+    if (UI::Button(Rectangle{ apiBtnX, barY, apiBtnW, btnH },
+                   isSyncing ? "Đang đồng bộ API..." : (showApiSyncPanel ? "Đóng đồng bộ API" : "Đồng bộ API VinFast"),
+                   showApiSyncPanel ? UI::BTN_SECONDARY : UI::BTN_SUCCESS, isSyncing, S(15.0f))) {
+        bool next = !showApiSyncPanel;
+        ClearStationForms();
+        showApiSyncPanel = next;
+    }
+    if (UI::Button(Rectangle{ addSwX, barY, btnW, btnH },
                    showAddSwapForm ? "Đóng form tủ pin" : "+ Thêm tủ đổi pin",
-                   showAddSwapForm ? UI::BTN_SECONDARY : UI::BTN_ACCENT, false, S(15.5f))) {
+                   showAddSwapForm ? UI::BTN_SECONDARY : UI::BTN_ACCENT, false, S(15.0f))) {
         bool next = !showAddSwapForm;
         ClearStationForms();
+        showApiSyncPanel = false;
         showAddSwapForm = next;
         memset(swapStationName, 0, sizeof(swapStationName));
         memset(swapStationAddress, 0, sizeof(swapStationAddress));
@@ -786,11 +818,12 @@ void AppUI::DrawAdminStations() {
         strcpy(swapStationFee, "25000");
         stationStatusMsg = "";
     }
-    if (UI::Button(Rectangle{ startX + contentW - btnW, barY, btnW, btnH },
+    if (UI::Button(Rectangle{ addStX, barY, btnW, btnH },
                    showAddStationForm ? "Đóng form trạm" : "+ Thêm trạm sạc",
-                   showAddStationForm ? UI::BTN_SECONDARY : UI::BTN_PRIMARY, false, S(15.5f))) {
+                   showAddStationForm ? UI::BTN_SECONDARY : UI::BTN_PRIMARY, false, S(15.0f))) {
         bool next = !showAddStationForm;
         ClearStationForms();
+        showApiSyncPanel = false;
         showAddStationForm = next;
         memset(newStationName, 0, sizeof(newStationName));
         memset(newStationAddress, 0, sizeof(newStationAddress));
@@ -798,6 +831,41 @@ void AppUI::DrawAdminStations() {
     }
 
     float curY = barY + btnH + S(14.0f);
+
+    // --- PANEL DONG BO TRAM SAC VINFAST TU OPENSTREETMAP API ---
+    if (showApiSyncPanel) {
+        float panelH = S(124.0f);
+        Rectangle pRect = { startX, curY, contentW, panelH };
+        Theme::AccentCard(pRect, SUCCESS, 12.0f);
+
+        Theme::Text("ĐỒNG BỘ TRẠM SẠC VINFAST / V-GREEN TỪ API BẢN ĐỒ (OPENSTREETMAP)",
+                    startX + S(22.0f), curY + S(14.0f), S(16.5f), SUCCESS, BOLD);
+        Theme::Text("Tự động tải tọa độ GPS, địa chỉ và khởi tạo trụ sạc AC/DC/Supercharge tiêu chuẩn vào SQL Server (không cần nhập tay).",
+                    startX + S(22.0f), curY + S(38.0f), S(14.0f), TEXT_SECONDARY, REGULAR);
+
+        const char* regLabels[4] = { "Đà Nẵng", "Quanh vị trí tôi", "Hà Nội", "TP. Hồ Chí Minh" };
+        float rx = startX + S(22.0f);
+        float ry = curY + S(68.0f);
+        for (int i = 0; i < 4; ++i) {
+            float rw = (i == 1 || i == 3) ? S(145.0f) : S(105.0f);
+            if (UI::Button(Rectangle{ rx, ry, rw, S(38.0f) }, regLabels[i],
+                           selectedSyncRegion == i ? UI::BTN_PRIMARY : UI::BTN_SECONDARY, isSyncing, S(14.5f))) {
+                selectedSyncRegion = i;
+            }
+            rx += rw + S(8.0f);
+        }
+
+        if (UI::Button(Rectangle{ startX + contentW - S(295.0f), ry, S(180.0f), S(38.0f) },
+                       isSyncing ? "Đang tải từ API..." : "Tải & Đồng bộ ngay",
+                       UI::BTN_SUCCESS, isSyncing, S(15.0f))) {
+            MapService::requestVinFastStationsAsync((SyncRegion)selectedSyncRegion, userLocation.lat, userLocation.lon);
+            toast.Show("Đang kết nối OpenStreetMap API để tải trạm sạc VinFast...", UI::TOAST_INFO);
+        }
+        if (UI::Button(Rectangle{ startX + contentW - S(105.0f), ry, S(85.0f), S(38.0f) }, "Xem Map", UI::BTN_SECONDARY, false, S(14.5f))) {
+            currentState = STATE_ADMIN_MAP;
+        }
+        curY += panelH + S(14.0f);
+    }
 
     // --- FORM THEM / SUA TRAM SAC DIEN ---
     if (showAddStationForm || showEditStationForm) {
@@ -1668,6 +1736,13 @@ void AppUI::DrawCustomerMenu() {
     }
     navY += navH + navGap;
 
+    if (UI::NavItem(Rectangle{ padX, navY, sideW - 2.0f * padX, navH }, "Bản đồ & Chỉ đường", customerTab == 3)) {
+        customerTab = 3;
+        customerErrorMsg = "";
+        customerSuccessMsg = "";
+    }
+    navY += navH + navGap;
+
     if (UI::NavItem(Rectangle{ padX, navY, sideW - 2.0f * padX, navH }, "Lịch sử hóa đơn", customerTab == 1)) {
         customerTab = 1;
         customerErrorMsg = "";
@@ -1688,8 +1763,14 @@ void AppUI::DrawCustomerMenu() {
     DrawRectangle((int)startX, 0, (int)headerW, (int)headerH, SURFACE);
     DrawRectangle((int)startX, (int)headerH - 1, (int)headerW, 1, BORDER_SOFT);
 
-    const char* tabTitles[3] = { "Trạm sạc & Tủ đổi pin", "Lịch sử hóa đơn của tôi", "Tài khoản & Phương tiện" };
-    Theme::Text(tabTitles[customerTab], startX + S(28.0f), (headerH - S(23.0f)) / 2.0f - 1.0f, S(23.0f), TEXT, BOLD);
+    const char* tabTitles[4] = {
+        "Trạm sạc & Tủ đổi pin",
+        "Lịch sử hóa đơn của tôi",
+        "Tài khoản & Phương tiện",
+        "Bản đồ trạm sạc VinFast & Chỉ đường"
+    };
+    int safeTab = (customerTab >= 0 && customerTab < 4) ? customerTab : 0;
+    Theme::Text(tabTitles[safeTab], startX + S(28.0f), (headerH - S(23.0f)) / 2.0f - 1.0f, S(23.0f), TEXT, BOLD);
 
     float rightEdge = screenW - S(28.0f);
     float btnW = S(112.0f);
@@ -1714,7 +1795,14 @@ void AppUI::DrawCustomerMenu() {
     // --- Khu vuc noi dung chinh ---
     float contentX = sideW + S(26.0f);
     float contentW = screenW - contentX - S(26.0f);
-    float contentTopY = headerH + S(20.0f);
+    float contentTopY = headerH + S(18.0f);
+
+    // Tab 3 (Ban do & Chi duong): Danh toan bo khong gian cho ban do tuong tac
+    if (customerTab == 3) {
+        Rectangle mapPanelArea = { contentX, contentTopY, contentW, screenH - contentTopY - S(16.0f) };
+        DrawStationMapPanel(mapPanelArea, false);
+        return;
+    }
 
     // 3 Card Thong tin nhanh cua Khach hang (Phuong tien, Muc pin, So du vi)
     float sGap = S(18.0f);
@@ -1784,9 +1872,21 @@ void AppUI::DrawCustomerMenu() {
             Theme::AccentCard(stCard, PRIMARY, 10.0f);
 
             float stKWh = fmaxf(st.getTotalKWh(), sem.getStationTotalKWh(st.getStationId()));
-            Theme::Text(TextFormat("[%s] %s  –  Địa chỉ: %s", st.getStationId().c_str(), st.getName().c_str(), st.getAddress().c_str()),
-                        contentX + S(18.0f), y + S(13.0f), S(16.5f), TEXT, BOLD);
-            Theme::TextRightAligned(TextFormat("Đồng hồ điện: %.2f kWh", stKWh), contentX + boxW - S(18.0f), y + S(14.0f), S(15.0f), VIOLET_ACCENT, BOLD);
+            float routeBtnW = S(104.0f);
+            float routeBtnX = contentX + boxW - routeBtnW - S(12.0f);
+            string kwhStr = TextFormat("%.2f kWh", stKWh);
+            float kwhRightX = routeBtnX - S(14.0f);
+            float maxTitleW = kwhRightX - (contentX + S(18.0f)) - S(95.0f);
+            string stTitle = TextFormat("[%s] %s  –  %s", st.getStationId().c_str(), st.getName().c_str(), st.getAddress().c_str());
+            Theme::Text(Theme::TextFit(stTitle, maxTitleW, S(16.0f), BOLD),
+                        contentX + S(18.0f), y + S(13.0f), S(16.0f), TEXT, BOLD);
+            Theme::TextRightAligned(kwhStr, kwhRightX, y + S(14.0f), S(14.5f), VIOLET_ACCENT, BOLD);
+            if (UI::Button(Rectangle{ routeBtnX, y + S(7.0f), routeBtnW, S(32.0f) }, "Chỉ đường", UI::BTN_SECONDARY, false, S(13.5f))) {
+                customerTab = 3;
+                SelectMapStation(st.getStationId(), false, true);
+                UI::EndClip();
+                return;
+            }
             y += S(52.0f);
 
             if (st.getPorts().empty()) {
@@ -2265,5 +2365,813 @@ void AppUI::DrawCustomerReceipt() {
     if (UI::Button(Rectangle{ cardX + (cardW - backBtnW) / 2.0f, cardY + cardH - S(62.0f), backBtnW, S(44.0f) },
                    "Quay lại trang chính", UI::BTN_PRIMARY, false, S(16.5f))) {
         currentState = STATE_CUSTOMER_MENU;
+    }
+}
+
+// =====================================================================
+// 9. MODULE BAN DO TRAM SAC VINFAST, CHI DUONG (OSRM) & DONG BO API
+// =====================================================================
+
+void AppUI::UnloadTileCache() {
+    for (size_t i = 0; i < tileCache.size(); ++i) {
+        if (tileCache[i].tex.id != 0) {
+            UnloadTexture(tileCache[i].tex);
+            tileCache[i].tex.id = 0;
+        }
+    }
+    tileCache.clear();
+    tileCacheIndex.clear();
+}
+
+void AppUI::PollMapAsyncEvents() {
+    mapFrameCounter++;
+
+    // 1. Nhan ket qua dinh vi IP (IP Geolocation API)
+    UserLocation newLoc;
+    if (MapService::pollLocationResult(newLoc)) {
+        userLocation = newLoc;
+        if (!mapAutoLocated) {
+            mapAutoLocated = true;
+            mapCenterLat = newLoc.lat;
+            mapCenterLon = newLoc.lon;
+        } else {
+            mapCenterLat = newLoc.lat;
+            mapCenterLon = newLoc.lon;
+            toast.Show("Đã định vị: " + userLocation.label, UI::TOAST_INFO);
+            if (!selectedMapStationId.empty()) {
+                SelectMapStation(selectedMapStationId, selectedMapIsSwap, false);
+            }
+        }
+    }
+
+    // 2. Nhan ket qua dong bo danh sach tram VinFast tu OpenStreetMap API
+    MyVector<ApiStationInfo> synced;
+    string syncMsg;
+    if (MapService::pollSyncResult(synced, syncMsg)) {
+        int added = 0, updated = 0;
+        sm.syncStationsFromApi(synced, added, updated);
+        autoSave();
+
+        if (!synced.empty()) {
+            mapCenterLat = synced[0].lat;
+            mapCenterLon = synced[0].lon;
+            mapZoom = 12;
+        }
+
+        string doneMsg = syncMsg + TextFormat(" (+%d mới, %d cập nhật)", added, updated);
+        stationStatusMsg = doneMsg;
+        toast.Show(doneMsg, UI::TOAST_SUCCESS, 4.5);
+    }
+
+    // 3. Nhan ket qua tim duong di thuc te (OSRM Routing API)
+    RouteResult rRes;
+    string rTarget;
+    if (MapService::pollRouteResult(rRes, rTarget)) {
+        if (rTarget == selectedMapStationId) {
+            activeRoute = rRes;
+            activeRouteStationId = rTarget;
+        }
+    }
+
+    // 4. Nap toi da 4 o ban do (PNG -> GPU Texture2D) moi frame de giu vung 60 FPS
+    TilePayload tile;
+    int uploaded = 0;
+    while (uploaded < 4 && MapService::pollLoadedTile(tile)) {
+        uploaded++;
+        if (!tile.success || tile.pngBytes.empty()) continue;
+
+        size_t existingIdx = 0;
+        if (tileCacheIndex.get(tile.key, existingIdx) && existingIdx < tileCache.size()) {
+            tileCache[existingIdx].lastUsedFrame = mapFrameCounter;
+            continue;
+        }
+
+        Image img = LoadImageFromMemory(".png", tile.pngBytes.data(), (int)tile.pngBytes.size());
+        if (img.data == nullptr) continue;
+        Texture2D tex = LoadTextureFromImage(img);
+        UnloadImage(img);
+        if (tex.id == 0) continue;
+        SetTextureFilter(tex, TEXTURE_FILTER_BILINEAR);
+
+        // Gioi han bo nho GPU toi da 160 tile (tu dong day tile lau khong dung nhat - LRU)
+        if (tileCache.size() >= 160) {
+            size_t victim = 0;
+            unsigned int oldest = tileCache[0].lastUsedFrame;
+            for (size_t i = 1; i < tileCache.size(); ++i) {
+                if (tileCache[i].lastUsedFrame < oldest) {
+                    oldest = tileCache[i].lastUsedFrame;
+                    victim = i;
+                }
+            }
+            if (tileCache[victim].tex.id != 0) {
+                UnloadTexture(tileCache[victim].tex);
+            }
+            tileCacheIndex.remove(tileCache[victim].key);
+            tileCache[victim].key = tile.key;
+            tileCache[victim].tex = tex;
+            tileCache[victim].lastUsedFrame = mapFrameCounter;
+            tileCacheIndex.put(tile.key, victim);
+        } else {
+            CachedTile ct = { tile.key, tex, mapFrameCounter };
+            tileCache.push_back(ct);
+            tileCacheIndex.put(tile.key, tileCache.size() - 1);
+        }
+    }
+}
+
+void AppUI::FitMapToPoints(double lat1, double lon1, double lat2, double lon2, float mapW, float mapH) {
+    mapCenterLat = (lat1 + lat2) * 0.5;
+    mapCenterLon = (lon1 + lon2) * 0.5;
+    for (int z = 16; z >= 11; --z) {
+        double x1, y1, x2, y2;
+        MapService::latLonToWorldPixel(lat1, lon1, z, x1, y1);
+        MapService::latLonToWorldPixel(lat2, lon2, z, x2, y2);
+        double dx = fabs(x2 - x1);
+        double dy = fabs(y2 - y1);
+        if (dx < mapW * 0.65 && dy < mapH * 0.65) {
+            mapZoom = z;
+            return;
+        }
+    }
+    mapZoom = 11;
+}
+
+void AppUI::SelectMapStation(const string& stationId, bool isSwap, bool centerOnMap) {
+    selectedMapStationId = stationId;
+    selectedMapIsSwap = isSwap;
+
+    double targetLat = 0.0, targetLon = 0.0;
+    bool found = false;
+    if (!isSwap) {
+        ChargingStation* st = sm.getStationById(stationId);
+        if (st && st->hasCoordinates()) {
+            targetLat = st->getLatitude();
+            targetLon = st->getLongitude();
+            found = true;
+        }
+    } else {
+        SwapStation* sw = sm.getSwapStationById(stationId);
+        if (sw && sw->hasCoordinates()) {
+            targetLat = sw->getLatitude();
+            targetLon = sw->getLongitude();
+            found = true;
+        }
+    }
+
+    if (found) {
+        if (centerOnMap) {
+            FitMapToPoints(userLocation.lat, userLocation.lon, targetLat, targetLon,
+                           (float)GetScreenWidth() * 0.52f, (float)GetScreenHeight() * 0.65f);
+        }
+        activeRoute = RouteResult();
+        activeRouteStationId = "";
+        MapService::requestRouteAsync(userLocation.lat, userLocation.lon, targetLat, targetLon, stationId);
+    }
+}
+
+void AppUI::FocusNearestStation(bool requireAvailable) {
+    string bestId = "";
+    bool bestIsSwap = false;
+    double bestDist = 1e9;
+
+    for (size_t i = 0; i < sm.getStations().size(); ++i) {
+        auto& st = sm.getStations()[i];
+        if (!st.hasCoordinates()) continue;
+        if (requireAvailable) {
+            bool hasFree = false;
+            for (auto& p : st.getPorts()) {
+                if (p.getStatus() == AVAILABLE) { hasFree = true; break; }
+            }
+            if (!hasFree) continue;
+        }
+        double d = MapService::haversineKm(userLocation.lat, userLocation.lon, st.getLatitude(), st.getLongitude());
+        if (d < bestDist) {
+            bestDist = d;
+            bestId = st.getStationId();
+            bestIsSwap = false;
+        }
+    }
+
+    if (bestId.empty() && !sm.getStations().empty()) {
+        bestId = sm.getStations()[0].getStationId();
+        bestIsSwap = false;
+    }
+
+    if (!bestId.empty()) {
+        SelectMapStation(bestId, bestIsSwap, true);
+        toast.Show("Đã tìm trạm sạc gần nhất và đang tính lộ trình OSRM...", UI::TOAST_INFO);
+    } else {
+        toast.Show("Chưa có trạm sạc nào. Hãy nhấn Đồng bộ API VinFast!", UI::TOAST_ERROR);
+    }
+}
+
+void AppUI::DrawAdminMap() {
+    DrawAdminSidebar();
+    DrawAdminHeader("Bản đồ trạm sạc VinFast & Chỉ đường", "");
+
+    float startX = S(SIDEBAR_W) + S(24.0f);
+    float contentW = (float)GetScreenWidth() - startX - S(24.0f);
+    float topY = S(HEADER_H) + S(16.0f);
+    float contentH = (float)GetScreenHeight() - topY - S(16.0f);
+
+    DrawStationMapPanel(Rectangle{ startX, topY, contentW, contentH }, true);
+}
+
+void AppUI::DrawStationMapPanel(Rectangle area, bool isAdmin) {
+    float gap = S(16.0f);
+    float sidePanelW = fminf(S(390.0f), area.width * 0.34f);
+    if (sidePanelW < S(310.0f)) sidePanelW = S(310.0f);
+    float mapW = area.width - sidePanelW - gap;
+
+    Rectangle mapRect = { area.x, area.y, mapW, area.height };
+    Rectangle listPanel = { area.x + mapW + gap, area.y, sidePanelW, area.height };
+
+    // --- 1. THU THAP & SAP XEP DANH SACH TRAM THEO KHOANG CACH HAVERSINE (MERGESORT) ---
+    struct MapStationEntry {
+        string id;
+        string name;
+        string address;
+        double lat;
+        double lon;
+        double distKm;
+        bool isSwap;
+        int availCount;
+        int totalCount;
+        Color pinColor;
+    };
+    MyVector<MapStationEntry> allEntries;
+
+    for (size_t i = 0; i < sm.getStations().size(); ++i) {
+        auto& st = sm.getStations()[i];
+        if (!st.hasCoordinates()) continue;
+        int freeP = 0, occP = 0;
+        for (auto& p : st.getPorts()) {
+            if (p.getStatus() == AVAILABLE) freeP++;
+            else if (p.getStatus() == OCCUPIED) occP++;
+        }
+        Color col = (freeP > 0) ? SUCCESS : (occP > 0 ? DANGER : WARNING);
+        MapStationEntry e;
+        e.id = st.getStationId();
+        e.name = st.getName();
+        e.address = st.getAddress();
+        e.lat = st.getLatitude();
+        e.lon = st.getLongitude();
+        e.distKm = MapService::haversineKm(userLocation.lat, userLocation.lon, e.lat, e.lon);
+        e.isSwap = false;
+        e.availCount = freeP;
+        e.totalCount = (int)st.getPorts().size();
+        e.pinColor = col;
+        allEntries.push_back(e);
+    }
+
+    for (size_t i = 0; i < sm.getSwapStations().size(); ++i) {
+        auto& sw = sm.getSwapStations()[i];
+        if (!sw.hasCoordinates()) continue;
+        MapStationEntry e;
+        e.id = sw.getStationId();
+        e.name = sw.getName();
+        e.address = sw.getAddress();
+        e.lat = sw.getLatitude();
+        e.lon = sw.getLongitude();
+        e.distKm = MapService::haversineKm(userLocation.lat, userLocation.lon, e.lat, e.lon);
+        e.isSwap = true;
+        e.availCount = sw.getAvailableBatteries();
+        e.totalCount = sw.getTotalSlots();
+        e.pinColor = (sw.getAvailableBatteries() > 0) ? VIOLET_ACCENT : DANGER;
+        allEntries.push_back(e);
+    }
+
+    // Sap xep theo khoang cach Haversine tang dan bang MergeSort (O(n log n))
+    allEntries.sort([](const MapStationEntry& a, const MapStationEntry& b) {
+        return a.distKm < b.distKm;
+    });
+
+    // Tu dong chon tram gan nhat lan dau tien mo ban do
+    if (selectedMapStationId.empty() && !allEntries.empty()) {
+        SelectMapStation(allEntries[0].id, allEntries[0].isSwap, false);
+    }
+
+    // =================================================================
+    // PHAN TRAI: KHUNG BAN DO TUONG TAC (SLIPPY MAP + OSRM ROUTE)
+    // =================================================================
+    UI::Card(mapRect, RADIUS_LG, Color{ 229, 236, 245, 255 }, true);
+
+    double centerWX = 0.0, centerWY = 0.0;
+    MapService::latLonToWorldPixel(mapCenterLat, mapCenterLon, mapZoom, centerWX, centerWY);
+
+    auto geoToScreen = [&](double lat, double lon) -> Vector2 {
+        double wx, wy;
+        MapService::latLonToWorldPixel(lat, lon, mapZoom, wx, wy);
+        return Vector2{
+            (float)(mapRect.x + mapRect.width * 0.5 + (wx - centerWX)),
+            (float)(mapRect.y + mapRect.height * 0.5 + (wy - centerWY))
+        };
+    };
+
+    // --- Vung kich thuoc cac nut noi tren ban do (de khong bi nham voi keo ban do) ---
+    float ctrlH = S(36.0f);
+    float ctrlY = mapRect.y + mapRect.height - ctrlH - S(14.0f);
+    Rectangle zoomArea = { mapRect.x + mapRect.width - S(52.0f), mapRect.y + mapRect.height - S(128.0f), S(40.0f), S(114.0f) };
+    Rectangle bottomControlsArea = { mapRect.x + S(12.0f), ctrlY - S(4.0f), mapRect.width - S(76.0f), ctrlH + S(8.0f) };
+    Rectangle topBannerArea = { mapRect.x + S(12.0f), mapRect.y + S(12.0f), mapRect.width - S(24.0f), S(48.0f) };
+
+    Vector2 mouse = GetMousePosition();
+    bool overMap = UI::InputEnabled() && CheckCollisionPointRec(mouse, mapRect);
+    bool overOverlay = CheckCollisionPointRec(mouse, zoomArea) ||
+                       CheckCollisionPointRec(mouse, bottomControlsArea) ||
+                       CheckCollisionPointRec(mouse, topBannerArea);
+
+    // --- Xu ly Zoom bang con lan chuot (neo tai vi tri con tro chuot) ---
+    if (overMap && !overOverlay) {
+        float wheel = GetMouseWheelMove();
+        if (wheel != 0.0f) {
+            int newZoom = mapZoom + (wheel > 0.0f ? 1 : -1);
+            if (newZoom < 11) newZoom = 11;
+            if (newZoom > 17) newZoom = 17;
+            if (newZoom != mapZoom) {
+                double mWX = centerWX + (mouse.x - (mapRect.x + mapRect.width * 0.5));
+                double mWY = centerWY + (mouse.y - (mapRect.y + mapRect.height * 0.5));
+                double mLat = 0.0, mLon = 0.0;
+                MapService::worldPixelToLatLon(mWX, mWY, mapZoom, mLat, mLon);
+                mapZoom = newZoom;
+                double newMWX = 0.0, newMWY = 0.0;
+                MapService::latLonToWorldPixel(mLat, mLon, mapZoom, newMWX, newMWY);
+                double newCenterWX = newMWX - (mouse.x - (mapRect.x + mapRect.width * 0.5));
+                double newCenterWY = newMWY - (mouse.y - (mapRect.y + mapRect.height * 0.5));
+                MapService::worldPixelToLatLon(newCenterWX, newCenterWY, mapZoom, mapCenterLat, mapCenterLon);
+                MapService::latLonToWorldPixel(mapCenterLat, mapCenterLon, mapZoom, centerWX, centerWY);
+            }
+        }
+    }
+
+    // --- Xu ly Keo ban do (Pan) & Chon vi tri moi (Pick Mode) ---
+    if (overMap && !overOverlay && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
+        if (mapPickLocationMode) {
+            double clickWX = centerWX + (mouse.x - (mapRect.x + mapRect.width * 0.5));
+            double clickWY = centerWY + (mouse.y - (mapRect.y + mapRect.height * 0.5));
+            double newLat = 0.0, newLon = 0.0;
+            MapService::worldPixelToLatLon(clickWX, clickWY, mapZoom, newLat, newLon);
+            userLocation.lat = newLat;
+            userLocation.lon = newLon;
+            userLocation.label = TextFormat("Vị trí đã chọn (%.4f, %.4f)", newLat, newLon);
+            userLocation.fromApi = false;
+            mapPickLocationMode = false;
+            toast.Show("Đã đặt vị trí xuất phát mới trên bản đồ!", UI::TOAST_SUCCESS);
+            if (!selectedMapStationId.empty()) {
+                SelectMapStation(selectedMapStationId, selectedMapIsSwap, false);
+            }
+        } else {
+            mapDragging = true;
+            mapDragStartMouse = mouse;
+            mapDragStartWorldX = centerWX;
+            mapDragStartWorldY = centerWY;
+        }
+    }
+
+    if (mapDragging) {
+        if (IsMouseButtonDown(MOUSE_BUTTON_LEFT)) {
+            double dx = (double)(mouse.x - mapDragStartMouse.x);
+            double dy = (double)(mouse.y - mapDragStartMouse.y);
+            double newCWX = mapDragStartWorldX - dx;
+            double newCWY = mapDragStartWorldY - dy;
+            MapService::worldPixelToLatLon(newCWX, newCWY, mapZoom, mapCenterLat, mapCenterLon);
+            if (mapCenterLat > 24.0) mapCenterLat = 24.0;
+            if (mapCenterLat < 8.0) mapCenterLat = 8.0;
+            if (mapCenterLon < 101.0) mapCenterLon = 101.0;
+            if (mapCenterLon > 111.0) mapCenterLon = 111.0;
+            MapService::latLonToWorldPixel(mapCenterLat, mapCenterLon, mapZoom, centerWX, centerWY);
+        } else {
+            mapDragging = false;
+        }
+    }
+
+    // --- Ve noi dung ben trong khung ban do (Clip) ---
+    UI::BeginClip(Rectangle{ mapRect.x + 1, mapRect.y + 1, mapRect.width - 2, mapRect.height - 2 });
+
+    // 1. Ve cac o ban do (Map Tiles 256x256)
+    double topLeftWX = centerWX - mapRect.width * 0.5;
+    double topLeftWY = centerWY - mapRect.height * 0.5;
+    int minTx = (int)floor(topLeftWX / 256.0);
+    int maxTx = (int)floor((topLeftWX + mapRect.width) / 256.0);
+    int minTy = (int)floor(topLeftWY / 256.0);
+    int maxTy = (int)floor((topLeftWY + mapRect.height) / 256.0);
+    int maxIndex = (1 << mapZoom);
+
+    for (int ty = minTy; ty <= maxTy; ++ty) {
+        if (ty < 0 || ty >= maxIndex) continue;
+        for (int tx = minTx; tx <= maxTx; ++tx) {
+            int wTx = ((tx % maxIndex) + maxIndex) % maxIndex;
+            float sx = floorf((float)(mapRect.x + tx * 256.0 - topLeftWX));
+            float sy = floorf((float)(mapRect.y + ty * 256.0 - topLeftWY));
+
+            string key = MapService::makeTileKey(mapZoom, wTx, ty);
+            size_t cacheIdx = 0;
+            if (tileCacheIndex.get(key, cacheIdx) && cacheIdx < tileCache.size() && tileCache[cacheIdx].tex.id != 0) {
+                tileCache[cacheIdx].lastUsedFrame = mapFrameCounter;
+                DrawTexture(tileCache[cacheIdx].tex, (int)sx, (int)sy, WHITE);
+            } else {
+                // O cho khi tile dang tai tu CartoDB / OSM
+                DrawRectangle((int)sx, (int)sy, 256, 256, Color{ 232, 238, 246, 255 });
+                DrawRectangleLines((int)sx, (int)sy, 256, 256, Color{ 216, 224, 236, 255 });
+                MapService::requestTile(mapZoom, wTx, ty);
+            }
+        }
+    }
+
+    // 2. Ve tuyen duong di (OSRM Road Polyline / Haversine Fallback)
+    if (activeRoute.valid && activeRoute.points.size() >= 2) {
+        MyVector<Vector2> pts;
+        for (size_t i = 0; i < activeRoute.points.size(); ++i) {
+            pts.push_back(geoToScreen(activeRoute.points[i].lat, activeRoute.points[i].lon));
+        }
+
+        if (activeRoute.isRoadRoute) {
+            // Vien trang ben ngoai cho duong di noi bat tren nen ban do
+            for (size_t i = 0; i + 1 < pts.size(); ++i) {
+                DrawLineEx(pts[i], pts[i + 1], S(9.0f), Color{ 255, 255, 255, 235 });
+            }
+            // Duong xanh chinh (#1D63DC)
+            for (size_t i = 0; i + 1 < pts.size(); ++i) {
+                DrawLineEx(pts[i], pts[i + 1], S(5.2f), PRIMARY);
+                DrawCircleV(pts[i], S(2.6f), PRIMARY);
+            }
+        } else {
+            // Duong net dut uoc luong khi offline
+            Vector2 a = pts[0], b = pts[pts.size() - 1];
+            float totalLen = hypotf(b.x - a.x, b.y - a.y);
+            int steps = max(2, (int)(totalLen / S(14.0f)));
+            for (int k = 0; k < steps; k += 2) {
+                float t0 = (float)k / (float)steps;
+                float t1 = fminf(1.0f, (float)(k + 1) / (float)steps);
+                Vector2 p0 = { a.x + (b.x - a.x) * t0, a.y + (b.y - a.y) * t0 };
+                Vector2 p1 = { a.x + (b.x - a.x) * t1, a.y + (b.y - a.y) * t1 };
+                DrawLineEx(p0, p1, S(4.2f), PRIMARY);
+            }
+        }
+    }
+
+    // 3. Ve cac ghim (Markers) tram sac & tu doi pin
+    int hoveredIdx = -1;
+    int selectedIdx = -1;
+    for (size_t i = 0; i < allEntries.size(); ++i) {
+        if (allEntries[i].id == selectedMapStationId && allEntries[i].isSwap == selectedMapIsSwap) {
+            selectedIdx = (int)i;
+        }
+    }
+
+    auto drawStationMarker = [&](int idx, bool isSel) {
+        const MapStationEntry& e = allEntries[(size_t)idx];
+        Vector2 pos = geoToScreen(e.lat, e.lon);
+        if (pos.x < mapRect.x - 40 || pos.x > mapRect.x + mapRect.width + 40 ||
+            pos.y < mapRect.y - 40 || pos.y > mapRect.y + mapRect.height + 40) {
+            return;
+        }
+
+        float rad = isSel ? S(18.0f) : S(14.0f);
+        bool hit = overMap && !overOverlay && !mapPickLocationMode &&
+                   (hypotf(mouse.x - pos.x, mouse.y - pos.y) <= rad + S(4.0f));
+        if (hit) hoveredIdx = idx;
+
+        // Click chon tram truc tiep tren ban do
+        if (hit && IsMouseButtonReleased(MOUSE_BUTTON_LEFT)) {
+            float dragMoved = hypotf(mouse.x - mapDragStartMouse.x, mouse.y - mapDragStartMouse.y);
+            if (dragMoved < 6.0f) {
+                SelectMapStation(e.id, e.isSwap, false);
+            }
+        }
+
+        // Bong do & vong sang khi dang chon
+        if (isSel) {
+            float pulse = 0.5f + 0.5f * sinf((float)GetTime() * 4.0f);
+            DrawCircleV(pos, rad + S(7.0f + 4.0f * pulse), Theme::WithAlpha(e.pinColor, 70));
+        }
+        DrawCircleV(Vector2{ pos.x, pos.y + S(3.0f) }, rad, Color{ 15, 23, 42, 65 });
+        DrawCircleV(pos, rad + S(2.5f), WHITE);
+        DrawCircleV(pos, rad, e.pinColor);
+
+        string labelTxt = e.isSwap ? "P" : TextFormat("%d", e.availCount);
+        Theme::TextCenteredIn(labelTxt, Rectangle{ pos.x - rad, pos.y - rad, rad * 2.0f, rad * 2.0f },
+                              isSel ? S(14.5f) : S(12.5f), WHITE, BOLD);
+
+        // Nhan ten ngan cho tram dang chon
+        if (isSel) {
+            string cap = Theme::TextFit(e.name, S(220.0f), S(13.5f), BOLD);
+            float tw = Theme::TextWidth(cap, S(13.5f), BOLD);
+            Rectangle tagR = { pos.x - (tw + S(18.0f)) * 0.5f, pos.y - rad - S(34.0f), tw + S(18.0f), S(26.0f) };
+            Theme::RoundRect(Rectangle{ tagR.x, tagR.y + 2, tagR.width, tagR.height }, S(6.0f), Color{ 15, 23, 42, 55 });
+            Theme::RoundRect(tagR, S(6.0f), SURFACE);
+            Theme::RoundRectLines(tagR, S(6.0f), 1.4f, e.pinColor);
+            Theme::TextCenteredIn(cap, tagR, S(13.5f), TEXT, BOLD);
+        }
+    };
+
+    for (int i = 0; i < (int)allEntries.size(); ++i) {
+        if (i != selectedIdx) drawStationMarker(i, false);
+    }
+    if (selectedIdx >= 0) drawStationMarker(selectedIdx, true);
+
+    // 4. Ve vi tri hien tai cua nguoi dung (Cham xanh Radar)
+    {
+        Vector2 uPos = geoToScreen(userLocation.lat, userLocation.lon);
+        float pulse = 0.5f + 0.5f * sinf((float)GetTime() * 3.0f);
+        DrawCircleV(uPos, S(16.0f + 8.0f * pulse), Theme::WithAlpha(PRIMARY, (unsigned char)(85 - 45 * pulse)));
+        DrawCircleV(uPos, S(10.0f), WHITE);
+        DrawCircleV(uPos, S(7.0f), PRIMARY);
+
+        string uTag = "Bạn ở đây";
+        float utw = Theme::TextWidth(uTag, S(12.5f), BOLD);
+        Rectangle ur = { uPos.x - (utw + S(14.0f)) * 0.5f, uPos.y + S(13.0f), utw + S(14.0f), S(22.0f) };
+        Theme::RoundRect(ur, S(11.0f), SIDEBAR);
+        Theme::TextCenteredIn(uTag, ur, S(12.5f), WHITE, BOLD);
+    }
+
+    // 5. Tooltip khi di chuot vao mot tram chua chon
+    if (hoveredIdx >= 0 && hoveredIdx != selectedIdx) {
+        const MapStationEntry& he = allEntries[(size_t)hoveredIdx];
+        Vector2 hp = geoToScreen(he.lat, he.lon);
+        string tip = TextFormat("%s (%.1f km)", he.name.c_str(), he.distKm);
+        tip = Theme::TextFit(tip, S(260.0f), S(13.5f), BOLD);
+        float tw = Theme::TextWidth(tip, S(13.5f), BOLD);
+        Rectangle tr = { hp.x - (tw + S(18.0f)) * 0.5f, hp.y - S(46.0f), tw + S(18.0f), S(26.0f) };
+        Theme::RoundRect(tr, S(6.0f), Color{ 15, 23, 42, 230 });
+        Theme::TextCenteredIn(tip, tr, S(13.5f), WHITE, BOLD);
+    }
+
+    // 6. Thanh noi phia tren ban do: Thong tin chi duong / Che do chon vi tri
+    if (mapPickLocationMode) {
+        Rectangle pickBanner = { mapRect.x + S(14.0f), mapRect.y + S(14.0f), mapRect.width - S(28.0f), S(42.0f) };
+        Theme::RoundRect(pickBanner, S(10.0f), PRIMARY);
+        Theme::TextCenteredIn("Nhấn vào bất kỳ điểm nào trên bản đồ để đặt vị trí xuất phát mới (ESC để hủy)",
+                              pickBanner, S(15.0f), WHITE, BOLD);
+        if (IsKeyPressed(KEY_ESCAPE)) mapPickLocationMode = false;
+    } else if (MapService::isRouting() || activeRoute.valid) {
+        Rectangle rBar = { mapRect.x + S(14.0f), mapRect.y + S(14.0f), fminf(mapRect.width - S(28.0f), S(560.0f)), S(44.0f) };
+        Theme::Shadow(rBar, S(10.0f), 1.0f);
+        Theme::RoundRect(rBar, S(10.0f), SURFACE);
+        Theme::RoundRectLines(rBar, S(10.0f), 1.3f, PRIMARY);
+
+        if (MapService::isRouting()) {
+            Theme::Text("Đang tính lộ trình đường bộ thực tế (OSRM API)...", rBar.x + S(16.0f), rBar.y + S(13.0f), S(15.0f), PRIMARY, BOLD);
+        } else {
+            Theme::Text("Lộ trình:", rBar.x + S(14.0f), rBar.y + S(13.0f), S(14.5f), TEXT_SECONDARY, BOLD);
+            Theme::Text(activeRoute.summary, rBar.x + S(82.0f), rBar.y + S(13.0f), S(15.0f), PRIMARY, BOLD);
+
+            if (selectedIdx >= 0) {
+                float gmW = S(132.0f);
+                if (UI::Button(Rectangle{ rBar.x + rBar.width - gmW - S(8.0f), rBar.y + S(6.0f), gmW, S(32.0f) },
+                               "Mở Google Maps", UI::BTN_PRIMARY, false, S(13.5f))) {
+                    const auto& sel = allEntries[(size_t)selectedIdx];
+                    MapService::openGoogleMapsDirections(userLocation.lat, userLocation.lon, sel.lat, sel.lon);
+                }
+            }
+        }
+    }
+
+    // 7. Cac nut dieu khien noi o goc duoi ben trai ban do
+    {
+        float cx = mapRect.x + S(14.0f);
+        float cGap = S(8.0f);
+
+        float wLoc = S(128.0f);
+        if (UI::Button(Rectangle{ cx, ctrlY, wLoc, ctrlH },
+                       MapService::isLocating() ? "Đang định vị..." : "Vị trí của tôi",
+                       UI::BTN_SECONDARY, MapService::isLocating(), S(14.0f))) {
+            MapService::requestCurrentLocationAsync();
+        }
+        cx += wLoc + cGap;
+
+        float wPick = S(112.0f);
+        if (UI::Button(Rectangle{ cx, ctrlY, wPick, ctrlH },
+                       mapPickLocationMode ? "Hủy đặt điểm" : "Đặt vị trí",
+                       mapPickLocationMode ? UI::BTN_WARNING : UI::BTN_SECONDARY, false, S(14.0f))) {
+            mapPickLocationMode = !mapPickLocationMode;
+        }
+        cx += wPick + cGap;
+
+        float wNear = S(126.0f);
+        if (UI::Button(Rectangle{ cx, ctrlY, wNear, ctrlH }, "Trạm gần nhất", UI::BTN_PRIMARY, false, S(14.0f))) {
+            FocusNearestStation(true);
+        }
+        cx += wNear + cGap;
+
+        if (isAdmin) {
+            float wSync = S(162.0f);
+            bool syncing = MapService::isSyncingStations();
+            if (UI::Button(Rectangle{ cx, ctrlY, wSync, ctrlH },
+                           syncing ? "Đang tải API..." : "Đồng bộ API VinFast",
+                           UI::BTN_SUCCESS, syncing, S(14.0f))) {
+                MapService::requestVinFastStationsAsync(REGION_DANANG, userLocation.lat, userLocation.lon);
+                toast.Show("Đang đồng bộ trạm sạc VinFast từ OpenStreetMap API...", UI::TOAST_INFO);
+            }
+        }
+    }
+
+    // 8. Nut Zoom (+ / -) & Ban quyen ban do goc duoi phai
+    {
+        float zx = mapRect.x + mapRect.width - S(50.0f);
+        float zy = mapRect.y + mapRect.height - S(122.0f);
+        if (UI::Button(Rectangle{ zx, zy, S(38.0f), S(36.0f) }, "+", UI::BTN_SECONDARY, mapZoom >= 17, S(20.0f))) {
+            mapZoom++;
+        }
+        Rectangle zLbl = { zx, zy + S(38.0f), S(38.0f), S(24.0f) };
+        Theme::RoundRect(zLbl, S(6.0f), Color{ 255, 255, 255, 220 });
+        Theme::TextCenteredIn(TextFormat("Z%d", mapZoom), zLbl, S(12.0f), TEXT_SECONDARY, BOLD);
+        if (UI::Button(Rectangle{ zx, zy + S(64.0f), S(38.0f), S(36.0f) }, "-", UI::BTN_SECONDARY, mapZoom <= 11, S(20.0f))) {
+            mapZoom--;
+        }
+
+        // Ghi nguon OpenStreetMap / CARTO / OSRM
+        string attr = "© OpenStreetMap • CARTO • OSRM";
+        float aw = Theme::TextWidth(attr, S(11.5f), REGULAR);
+        Rectangle ar = { mapRect.x + mapRect.width - aw - S(70.0f), mapRect.y + mapRect.height - S(24.0f), aw + S(12.0f), S(18.0f) };
+        Theme::RoundRect(ar, S(4.0f), Color{ 255, 255, 255, 195 });
+        Theme::TextCenteredIn(attr, ar, S(11.5f), TEXT_SECONDARY, REGULAR);
+    }
+
+    UI::EndClip();
+
+    // =================================================================
+    // PHAN PHAI: DANH SACH TRAM GAN NHAT + CHI TIET TRAM DANG CHON
+    // =================================================================
+    UI::Card(listPanel, RADIUS_LG, SURFACE, true);
+    float px = listPanel.x + S(16.0f);
+    float pw = listPanel.width - S(32.0f);
+    float py = listPanel.y + S(14.0f);
+
+    Theme::Text("Trạm sạc quanh bạn", px, py, S(18.0f), TEXT, BOLD);
+    Theme::TextRightAligned(TextFormat("%d điểm", (int)allEntries.size()), px + pw, py + S(2.0f), S(14.5f), PRIMARY, BOLD);
+    py += S(26.0f);
+
+    Theme::Text(Theme::TextFit("Xuất phát: " + userLocation.label, pw, S(13.5f), REGULAR),
+                px, py, S(13.5f), TEXT_SECONDARY, REGULAR);
+    py += S(24.0f);
+
+    UI::TextBox(Rectangle{ px, py, pw, S(38.0f) }, mapSearch, sizeof(mapSearch),
+                "Tìm trạm theo tên, địa chỉ...", UI::TB_NONE, false, false, S(14.5f));
+    py += S(48.0f);
+
+    // Loc danh sach theo tu khoa bang Boyer-Moore-Horspool
+    string kw = mapSearch;
+    MyVector<int> filteredIdx;
+    for (int i = 0; i < (int)allEntries.size(); ++i) {
+        if (!kw.empty() &&
+            !Algorithm::containsBMH(allEntries[(size_t)i].name, kw) &&
+            !Algorithm::containsBMH(allEntries[(size_t)i].address, kw) &&
+            !Algorithm::containsBMH(allEntries[(size_t)i].id, kw)) {
+            continue;
+        }
+        filteredIdx.push_back(i);
+    }
+
+    // Phan chi tiet tram dang chon co dinh o day panel phai
+    float detailH = (selectedIdx >= 0) ? S(196.0f) : 0.0f;
+    float listAreaH = (listPanel.y + listPanel.height - S(14.0f)) - py - (detailH > 0.0f ? (detailH + S(12.0f)) : 0.0f);
+    if (listAreaH < S(120.0f)) listAreaH = S(120.0f);
+
+    Rectangle scrollView = { px, py, pw, listAreaH };
+    float itemH = S(68.0f);
+    float itemGap = S(8.0f);
+    float totalH = (float)filteredIdx.size() * (itemH + itemGap) + S(8.0f);
+    UI::ScrollArea(scrollView, totalH, scrollMapList);
+
+    UI::BeginClip(Rectangle{ scrollView.x, scrollView.y, scrollView.width - S(10.0f), scrollView.height });
+    float itemW = scrollView.width - S(12.0f);
+
+    if (filteredIdx.empty()) {
+        Theme::TextCenteredIn("Không có trạm phù hợp.", Rectangle{ scrollView.x, scrollView.y, itemW, S(80.0f) },
+                              S(15.0f), TEXT_MUTED, BOLD);
+    } else {
+        for (int k = 0; k < (int)filteredIdx.size(); ++k) {
+            float iy = scrollView.y + k * (itemH + itemGap) - scrollMapList;
+            if (iy + itemH < scrollView.y || iy > scrollView.y + scrollView.height) continue;
+
+            int idx = filteredIdx[(size_t)k];
+            const MapStationEntry& e = allEntries[(size_t)idx];
+            bool isSel = (idx == selectedIdx);
+
+            Rectangle card = { scrollView.x, iy, itemW, itemH };
+            bool hover = UI::MouseIn(card);
+            Color bg = isSel ? PRIMARY_SOFT : (hover ? SURFACE_ALT : SURFACE);
+            Theme::RoundRect(card, S(10.0f), bg);
+            Theme::RoundRectLines(card, S(10.0f), isSel ? 1.8f : 1.1f, isSel ? PRIMARY : BORDER);
+            Theme::RoundRect(Rectangle{ card.x, card.y + S(2.0f), S(4.5f), card.height - S(4.0f) }, S(2.5f), e.pinColor);
+
+            string distStr = TextFormat("%.1f km", e.distKm);
+            float distW = Theme::TextWidth(distStr, S(13.5f), BOLD);
+            Theme::Text(Theme::TextFit(e.name, itemW - distW - S(30.0f), S(14.5f), BOLD),
+                        card.x + S(14.0f), card.y + S(10.0f), S(14.5f), TEXT, BOLD);
+            Theme::TextRightAligned(distStr, card.x + itemW - S(10.0f), card.y + S(10.0f), S(13.5f), PRIMARY, BOLD);
+
+            Theme::Text(Theme::TextFit(e.address, itemW - S(26.0f), S(12.5f), REGULAR),
+                        card.x + S(14.0f), card.y + S(31.0f), S(12.5f), TEXT_SECONDARY, REGULAR);
+
+            string statusTxt = e.isSwap
+                ? TextFormat("Tủ đổi pin • %d/%d pin đầy", e.availCount, e.totalCount)
+                : TextFormat("[%s] %d/%d cổng trống", e.id.c_str(), e.availCount, e.totalCount);
+            Theme::Text(statusTxt, card.x + S(14.0f), card.y + S(48.0f), S(12.5f), e.pinColor, BOLD);
+
+            if (UI::Clicked(card)) {
+                SelectMapStation(e.id, e.isSwap, true);
+            }
+        }
+    }
+    UI::EndClip();
+
+    // --- CARD CHI TIET & HANH DONG CHO TRAM DANG CHON ---
+    if (selectedIdx >= 0) {
+        const MapStationEntry& sel = allEntries[(size_t)selectedIdx];
+        Rectangle dCard = { px, listPanel.y + listPanel.height - detailH - S(14.0f), pw, detailH };
+        Theme::RoundRect(dCard, S(12.0f), SURFACE_ALT);
+        Theme::RoundRectLines(dCard, S(12.0f), 1.4f, PRIMARY);
+
+        float dx = dCard.x + S(14.0f);
+        float dw = dCard.width - S(28.0f);
+        float dy = dCard.y + S(12.0f);
+
+        UI::Badge(dx, dy, sel.isSwap ? "Tủ đổi pin" : ("Trạm sạc " + sel.id),
+                  sel.isSwap ? VIOLET_ACCENT : PRIMARY,
+                  sel.isSwap ? VIOLET_SOFT : PRIMARY_SOFT, S(12.5f));
+        Theme::TextRightAligned(TextFormat("%.2f km", activeRoute.valid ? activeRoute.distanceKm : sel.distKm),
+                                dx + dw, dy + S(3.0f), S(14.5f), PRIMARY, BOLD);
+        dy += S(30.0f);
+
+        Theme::Text(Theme::TextFit(sel.name, dw, S(15.5f), BOLD), dx, dy, S(15.5f), TEXT, BOLD);
+        dy += S(22.0f);
+        Theme::Text(Theme::TextFit(sel.address, dw, S(13.0f), REGULAR), dx, dy, S(13.0f), TEXT_SECONDARY, REGULAR);
+        dy += S(22.0f);
+
+        string routeLine = MapService::isRouting()
+            ? "Đang tìm đường đi thực tế (OSRM)..."
+            : (activeRoute.valid ? activeRoute.summary : TextFormat("GPS: %.5f, %.5f", sel.lat, sel.lon));
+        Theme::Text(Theme::TextFit(routeLine, dw, S(13.5f), BOLD), dx, dy, S(13.5f), SUCCESS, BOLD);
+        dy += S(26.0f);
+
+        // Hai nut hanh dong o day card chi tiet
+        float halfW = (dw - S(8.0f)) * 0.5f;
+        float actY = dCard.y + dCard.height - S(48.0f);
+
+        if (isAdmin) {
+            if (UI::Button(Rectangle{ dx, actY, halfW, S(38.0f) }, "Quản lý trạm", UI::BTN_PRIMARY, false, S(14.0f))) {
+                currentState = STATE_ADMIN_STATIONS;
+            }
+            if (UI::Button(Rectangle{ dx + halfW + S(8.0f), actY, halfW, S(38.0f) }, "Google Maps", UI::BTN_SECONDARY, false, S(14.0f))) {
+                MapService::openGoogleMapsDirections(userLocation.lat, userLocation.lon, sel.lat, sel.lon);
+            }
+        } else {
+            Customer* cust = (Customer*)um.getLoggedInUser();
+            if (!sel.isSwap) {
+                ChargingStation* stObj = sm.getStationById(sel.id);
+                string freePortId = "";
+                if (stObj) {
+                    for (auto& p : stObj->getPorts()) {
+                        if (p.getStatus() == AVAILABLE) { freePortId = p.getPortId(); break; }
+                    }
+                }
+                if (UI::Button(Rectangle{ dx, actY, halfW, S(38.0f) },
+                               freePortId.empty() ? "Hết cổng trống" : "Bắt đầu sạc",
+                               UI::BTN_SUCCESS, freePortId.empty(), S(14.0f))) {
+                    if (cust && !freePortId.empty()) {
+                        if (cust->getBatteryPercent() >= 99.9f) {
+                            toast.Show("Pin xe của bạn đã đầy 100%!", UI::TOAST_ERROR);
+                        } else if (cust->getBalance() < 10000.0f) {
+                            toast.Show("Số dư ví tối thiểu 10.000 VND để sạc!", UI::TOAST_ERROR);
+                        } else if (sem.startSession(cust->getId(), sel.id, freePortId, sm, um)) {
+                            autoSave();
+                            currentState = STATE_CUSTOMER_CHARGING;
+                            return;
+                        }
+                    }
+                }
+            } else {
+                if (UI::Button(Rectangle{ dx, actY, halfW, S(38.0f) }, "Đổi pin ngay",
+                               UI::BTN_ACCENT, sel.availCount <= 0, S(14.0f))) {
+                    if (cust) {
+                        string swapMsg;
+                        float swKWh = 0.0f, swCost = 0.0f;
+                        if (sem.swapBattery(cust->getId(), sel.id, sm, um, swapMsg, swKWh, swCost)) {
+                            Invoice* lastInv = sem.getLastInvoice(cust->getId());
+                            receiptInvoiceId = lastInv ? lastInv->getInvoiceId() : "INV_SWAP";
+                            receiptStationName = sel.name;
+                            receiptPortId = "Tủ đổi pin (" + sel.id + ")";
+                            receiptKWh = swKWh;
+                            receiptCost = swCost;
+                            receiptRemainingBal = cust->getBalance();
+                            receiptFinalBatPct = cust->getBatteryPercent();
+                            receiptStopReason = swapMsg;
+                            autoSave();
+                            toast.Show("Đổi pin xe máy điện thành công!", UI::TOAST_SUCCESS);
+                            currentState = STATE_CUSTOMER_RECEIPT;
+                            return;
+                        } else {
+                            toast.Show(swapMsg, UI::TOAST_ERROR);
+                        }
+                    }
+                }
+            }
+
+            if (UI::Button(Rectangle{ dx + halfW + S(8.0f), actY, halfW, S(38.0f) }, "Google Maps", UI::BTN_SECONDARY, false, S(14.0f))) {
+                MapService::openGoogleMapsDirections(userLocation.lat, userLocation.lon, sel.lat, sel.lon);
+            }
+        }
     }
 }
