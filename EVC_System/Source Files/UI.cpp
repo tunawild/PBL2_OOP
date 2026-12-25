@@ -99,7 +99,6 @@ AppUI::AppUI(UserManager& u, StationManager& s, SessionManager& se)
       receiptInvoiceId(""), receiptStationName(""), receiptPortId(""), receiptKWh(0.0f), receiptCost(0.0f),
       receiptRemainingBal(0.0f), receiptFinalBatPct(0.0f), receiptStopReason(""),
       mapFrameCounter(0), mapCenterLat(16.0650), mapCenterLon(108.1950), mapZoom(13),
-      mapDragging(false), mapDragStartMouse{ 0.0f, 0.0f }, mapDragStartWorldX(0.0), mapDragStartWorldY(0.0),
       mapPickLocationMode(false), mapAutoLocated(false),
       selectedMapStationId(""), selectedMapIsSwap(false), activeRouteStationId(""),
       scrollMapList(0.0f), showApiSyncPanel(false), selectedSyncRegion(0),
@@ -173,6 +172,17 @@ void AppUI::Init() {
     Theme::LoadFonts();
     uiFont = Theme::GetFont(Theme::REGULAR, S(Theme::FS_BODY));
     MapService::init();
+    // Tu dong kiem tra ban Raylib tren may hien tai co ho tro giai ma .jpg khong
+    // Neu KHONG (VD: ban Raylib tat SUPPORT_FILEFORMAT_JPG), tu dong dung 100% tile PNG
+    if (FileExists("assets/login_bg.jpg")) {
+        Image jpgProbe = LoadImage("assets/login_bg.jpg");
+        if (jpgProbe.data != nullptr) {
+            UnloadImage(jpgProbe);
+            MapService::setPreferPngTiles(false);
+        } else {
+            MapService::setPreferPngTiles(true);
+        }
+    }
     MapService::requestCurrentLocationAsync();
 
     if (FileExists("assets/login_bg.png")) {
@@ -216,6 +226,7 @@ void AppUI::AskConfirm(ConfirmAction action, const string& title, const string& 
     confirmOkLabel = okLabel;
     confirmTargetId1 = id1;
     confirmTargetId2 = id2;
+    UI::ResetFocus();
 }
 
 void AppUI::loadCustomerProfileFields(Customer* c) {
@@ -254,11 +265,97 @@ void AppUI::UpdateDrawFrame() {
     BeginDrawing();
     ClearBackground(Theme::BG);
 
+    bool onMapScreen = (currentState == STATE_ADMIN_MAP) ||
+                       (currentState == STATE_CUSTOMER_MENU && customerTab == 3);
+    if (!onMapScreen) {
+        mapPickLocationMode = false;
+        UI::SetArrowNavEnabled(true);
+    } else {
+        UI::SetArrowNavEnabled(!mapPickLocationMode);
+    }
+
     UI::BeginFrame();
 
     bool modalOpen = (showTopupModal || pendingConfirm != CONFIRM_NONE);
     UI::SetInputEnabled(!modalOpen);
     PollMapAsyncEvents();
+
+    // --- Phim tat chuyen man hinh nhanh (F1-F5, F10 Dang xuat, Esc dong form) ---
+    if (!modalOpen) {
+        bool isAdminState = (currentState >= STATE_ADMIN_DASHBOARD && currentState <= STATE_ADMIN_INVOICES);
+        if (isAdminState) {
+            if (IsKeyPressed(KEY_F1)) {
+                currentState = STATE_ADMIN_DASHBOARD;
+                UI::ResetFocus();
+            } else if (IsKeyPressed(KEY_F2)) {
+                currentState = STATE_ADMIN_STATIONS;
+                ClearStationForms();
+                stationStatusMsg = "";
+                UI::ResetFocus();
+            } else if (IsKeyPressed(KEY_F3)) {
+                currentState = STATE_ADMIN_MAP;
+                UI::ResetFocus();
+            } else if (IsKeyPressed(KEY_F4)) {
+                currentState = STATE_ADMIN_CUSTOMERS;
+                showAddCustomerForm = false;
+                showEditCustomerForm = false;
+                customerStatusMsg = "";
+                UI::ResetFocus();
+            } else if (IsKeyPressed(KEY_F5)) {
+                currentState = STATE_ADMIN_INVOICES;
+                UI::ResetFocus();
+            } else if (IsKeyPressed(KEY_F10)) {
+                AskConfirm(CONFIRM_LOGOUT, "Xác nhận đăng xuất",
+                           "Bạn có chắc chắn muốn đăng xuất khỏi tài khoản Quản trị viên không?",
+                           "Đăng xuất");
+            } else if (IsKeyPressed(KEY_ESCAPE) && !mapPickLocationMode) {
+                if (currentState == STATE_ADMIN_STATIONS &&
+                    (showAddStationForm || showEditStationForm || showAddSwapForm ||
+                     showEditSwapForm || showAddPortForm || showEditPortPriceForm || showApiSyncPanel)) {
+                    ClearStationForms();
+                    showApiSyncPanel = false;
+                    UI::ResetFocus();
+                } else if (currentState == STATE_ADMIN_CUSTOMERS &&
+                           (showAddCustomerForm || showEditCustomerForm)) {
+                    showAddCustomerForm = false;
+                    showEditCustomerForm = false;
+                    UI::ResetFocus();
+                }
+            }
+        } else if (currentState == STATE_CUSTOMER_MENU) {
+            if (IsKeyPressed(KEY_F1)) {
+                customerTab = 0;
+                customerErrorMsg = "";
+                customerSuccessMsg = "";
+                UI::ResetFocus();
+            } else if (IsKeyPressed(KEY_F2)) {
+                customerTab = 3;
+                customerErrorMsg = "";
+                customerSuccessMsg = "";
+                UI::ResetFocus();
+            } else if (IsKeyPressed(KEY_F3)) {
+                customerTab = 1;
+                customerErrorMsg = "";
+                customerSuccessMsg = "";
+                UI::ResetFocus();
+            } else if (IsKeyPressed(KEY_F4)) {
+                customerTab = 2;
+                customerErrorMsg = "";
+                customerSuccessMsg = "";
+                loadCustomerProfileFields((Customer*)um.getLoggedInUser());
+                UI::ResetFocus();
+            } else if (IsKeyPressed(KEY_F10)) {
+                AskConfirm(CONFIRM_LOGOUT, "Xác nhận đăng xuất",
+                           "Bạn có chắc chắn muốn đăng xuất khỏi tài khoản Khách hàng không?",
+                           "Đăng xuất");
+            }
+        } else if (currentState == STATE_CUSTOMER_RECEIPT) {
+            if (IsKeyPressed(KEY_ESCAPE)) {
+                currentState = STATE_CUSTOMER_MENU;
+                UI::ResetFocus();
+            }
+        }
+    }
 
     switch (currentState) {
         case STATE_LOGIN:             DrawLogin(); break;
@@ -280,6 +377,31 @@ void AppUI::UpdateDrawFrame() {
     if (pendingConfirm != CONFIRM_NONE) {
         DrawConfirmModal();
     }
+
+    // Thanh huong dan phim tat theo ngu canh o day cua so
+    string helpText;
+    bool curOnMap = (currentState == STATE_ADMIN_MAP) ||
+                    (currentState == STATE_CUSTOMER_MENU && customerTab == 3);
+    if (pendingConfirm != CONFIRM_NONE) {
+        helpText = "←→ / Tab: Chọn nút  •  Enter / Space: Xác nhận  •  Esc: Hủy bỏ";
+    } else if (showTopupModal) {
+        helpText = "↑↓←→ / Tab: Chọn mệnh giá hoặc ô nhập  •  Enter: Nạp tiền  •  Esc: Đóng hộp thoại";
+    } else if (currentState == STATE_LOGIN) {
+        helpText = "↑↓ / Tab: Chuyển ô  •  Enter / Space: Chọn & Đăng nhập  •  Ctrl+Backspace: Xóa nhanh ô nhập";
+    } else if (currentState == STATE_CUSTOMER_CHARGING) {
+        helpText = "Enter / Space: Dừng sạc & Thanh toán";
+    } else if (currentState == STATE_CUSTOMER_RECEIPT) {
+        helpText = "Enter / Space / Esc: Quay lại trang chính";
+    } else if (curOnMap && mapPickLocationMode) {
+        helpText = "↑↓←→ / WASD: Di chuyển tâm ngắm  •  +/-: Zoom  •  Enter / Space: Đặt vị trí xuất phát  •  Esc: Hủy";
+    } else if (curOnMap) {
+        helpText = "WASD: Di chuyển bản đồ  •  +/-: Zoom  •  [/]: Đổi trạm  •  L: Định vị  •  P: Đặt vị trí  •  N: Gần nhất  •  ↑↓←→/Tab: Chọn nút";
+    } else if (currentState >= STATE_ADMIN_DASHBOARD && currentState <= STATE_ADMIN_INVOICES) {
+        helpText = "↑↓←→ / Tab: Di chuyển  •  Enter/Space: Chọn  •  PgUp/PgDn: Cuộn  •  F1-F5: Chuyển mục  •  F10: Đăng xuất  •  Esc: Đóng form";
+    } else {
+        helpText = "↑↓←→ / Tab: Di chuyển  •  Enter/Space: Chọn  •  PgUp/PgDn: Cuộn  •  F1-F4: Chuyển mục  •  F10: Đăng xuất";
+    }
+    UI::DrawHelpBar(helpText);
 
     toast.Draw();
     UI::EndFrame();
@@ -405,8 +527,9 @@ void AppUI::DrawLogin() {
     DrawRectangle((int)fadeEnd - 1, 0, (int)(screenW - fadeEnd + 2), (int)screenH, rightBg);
 
     // --- Cum chu goc duoi ben trai (giong mau "KHÁCH SẠN BÁCH KHOA") ---
+    float availH = screenH - UI::HelpBarHeight();
     float leftPad = S(38.0f);
-    float bottomY = screenH - S(195.0f);
+    float bottomY = availH - S(195.0f);
 
     Rectangle pillBadge = { leftPad, bottomY, S(216.0f), S(32.0f) };
     Theme::RoundRect(pillBadge, S(16.0f), PRIMARY);
@@ -426,7 +549,7 @@ void AppUI::DrawLogin() {
     float cardH = hasErrBanner ? S(548.0f) : S(508.0f);
 
     float cardX = floorf(splitX + (rightW - cardW) * 0.46f);
-    float cardY = floorf((screenH - cardH) / 2.0f);
+    float cardY = floorf((availH - cardH) / 2.0f);
     if (cardY < S(24.0f)) cardY = S(24.0f);
 
     // Lop khung vien ngoai mo (outer halo card) + Card trang ben trong
@@ -507,6 +630,7 @@ void AppUI::DrawLogin() {
 
         if (!loginError) {
             UI::ClearFocus();
+            UI::ResetFocus();
             if (um.login(loginUsername, loginPassword)) {
                 loginError = false;
                 loginErrorMsg = "";
@@ -550,7 +674,7 @@ void AppUI::DrawLogin() {
 
 void AppUI::DrawAdminSidebar() {
     float sideW = S(SIDEBAR_W);
-    float screenH = (float)GetScreenHeight();
+    float screenH = (float)GetScreenHeight() - UI::HelpBarHeight();
 
     DrawRectangle(0, 0, (int)sideW, (int)screenH, SIDEBAR);
 
@@ -675,7 +799,7 @@ void AppUI::DrawAdminDashboard() {
 
     // --- Luoi Card (4 cot) hien thi tung Cong sac & Tu doi pin ---
     float gridY = secY + S(38.0f);
-    float gridH = (float)GetScreenHeight() - gridY - S(18.0f);
+    float gridH = (float)GetScreenHeight() - UI::HelpBarHeight() - gridY - S(14.0f);
     Rectangle viewArea = { startX, gridY, contentW, gridH };
 
     struct GridTile {
@@ -821,6 +945,7 @@ void AppUI::DrawAdminStations() {
         strcpy(swapStationSlots, "10");
         strcpy(swapStationFee, "25000");
         stationStatusMsg = "";
+        if (next) UI::FocusTextBox(swapStationName);
     }
     if (UI::Button(Rectangle{ addStX, barY, btnW, btnH },
                    showAddStationForm ? "Đóng form trạm" : "+ Thêm trạm sạc",
@@ -832,6 +957,7 @@ void AppUI::DrawAdminStations() {
         memset(newStationName, 0, sizeof(newStationName));
         memset(newStationAddress, 0, sizeof(newStationAddress));
         stationStatusMsg = "";
+        if (next) UI::FocusTextBox(newStationName);
     }
 
     float curY = barY + btnH + S(14.0f);
@@ -1072,7 +1198,7 @@ void AppUI::DrawAdminStations() {
     }
 
     // --- VUNG CUON DANH SACH TRAM SAC & TU DOI PIN ---
-    float listH = (float)GetScreenHeight() - curY - S(18.0f);
+    float listH = (float)GetScreenHeight() - UI::HelpBarHeight() - curY - S(14.0f);
     Rectangle viewArea = { startX, curY, contentW, listH };
 
     float totalContentH = S(36.0f);
@@ -1110,11 +1236,13 @@ void AppUI::DrawAdminStations() {
             strncpy(editStationName, st.getName().c_str(), sizeof(editStationName) - 1);
             strncpy(editStationAddress, st.getAddress().c_str(), sizeof(editStationAddress) - 1);
             showEditStationForm = true;
+            UI::FocusTextBox(editStationName);
         }
         if (UI::Button(Rectangle{ bx + S(104.0f), y + S(9.0f), S(122.0f), S(34.0f) }, "+ Thêm cổng", UI::BTN_PRIMARY, false, S(14.5f))) {
             ClearStationForms();
             targetStationIdForPort = st.getStationId();
             showAddPortForm = true;
+            UI::FocusTextBox(newPortPower);
         }
         if (UI::Button(Rectangle{ bx + S(234.0f), y + S(9.0f), S(92.0f), S(34.0f) }, "Xóa trạm", UI::BTN_DANGER, false, S(14.5f))) {
             AskConfirm(CONFIRM_DELETE_STATION, "Xác nhận xóa trạm sạc",
@@ -1151,6 +1279,7 @@ void AppUI::DrawAdminStations() {
                         editPortId = p.getPortId();
                         snprintf(editPortPriceBuf, sizeof(editPortPriceBuf), "%.0f", p.getPricePerKWh());
                         showEditPortPriceForm = true;
+                        UI::FocusTextBox(editPortPriceBuf);
                     }
                     bool isAvail = (p.getStatus() == AVAILABLE);
                     if (UI::Button(Rectangle{ pbx + S(90.0f), y + S(5.0f), S(120.0f), S(32.0f) },
@@ -1213,6 +1342,7 @@ void AppUI::DrawAdminStations() {
             snprintf(swapStationSlots, sizeof(swapStationSlots), "%d", sw.getTotalSlots());
             snprintf(swapStationFee, sizeof(swapStationFee), "%.0f", sw.getSwapFee());
             showEditSwapForm = true;
+            UI::FocusTextBox(swapStationName);
         }
         if (UI::Button(Rectangle{ sbx + S(218.0f), y + S(9.0f), S(85.0f), S(34.0f) }, "Xóa tủ", UI::BTN_DANGER, false, S(14.5f))) {
             AskConfirm(CONFIRM_DELETE_SWAP, "Xác nhận xóa tủ đổi pin",
@@ -1274,6 +1404,7 @@ void AppUI::DrawAdminCustomers() {
         showEditCustomerForm = false;
         errCustUsername = errCustPassword = errCustName = errCustBattery = errCustBalance = "";
         customerStatusMsg = "";
+        if (showAddCustomerForm) UI::FocusTextBox(newCustUsername);
     }
 
     float curY = barY + S(54.0f);
@@ -1438,7 +1569,7 @@ void AppUI::DrawAdminCustomers() {
     }
 
     // --- BANG DANH SACH KHACH HANG ---
-    float tableH = (float)GetScreenHeight() - curY - S(18.0f);
+    float tableH = (float)GetScreenHeight() - UI::HelpBarHeight() - curY - S(14.0f);
     string kw = customerSearch;
 
     MyVector<Customer*> matched;
@@ -1501,6 +1632,7 @@ void AppUI::DrawAdminCustomers() {
                 topupTargetCustomerId = c->getId();
                 adminTopupMsg = "";
                 strcpy(adminTopupAmount, "100000");
+                UI::FocusTextBox(adminTopupAmount);
             }
             if (UI::Button(Rectangle{ ax + wNap + bGap, ay, wSua, S(34.0f) }, "Sửa", UI::BTN_SECONDARY, false, S(13.5f))) {
                 editCustId = c->getId();
@@ -1515,6 +1647,7 @@ void AppUI::DrawAdminCustomers() {
                 errCustName = "";
                 showEditCustomerForm = true;
                 showAddCustomerForm = false;
+                UI::FocusTextBox(editCustName);
             }
             if (UI::Button(Rectangle{ ax + wNap + wSua + 2.0f * bGap, ay, wXoa, S(34.0f) }, "Xóa", UI::BTN_DANGER, false, S(13.5f))) {
                 AskConfirm(CONFIRM_DELETE_CUSTOMER, "Xác nhận xóa khách hàng",
@@ -1561,9 +1694,9 @@ void AppUI::DrawAdminTopupModal() {
 
     UI::FieldLabel(body.x, body.y + S(144.0f), "Hoặc nhập số tiền tùy ý (VND)", true);
     Rectangle topupBox = { body.x, body.y + S(168.0f), body.width - S(155.0f), S(44.0f) };
-    UI::TextBox(topupBox, adminTopupAmount, sizeof(adminTopupAmount), "Nhập số tiền (VD: 100000)...", UI::TB_NUMERIC, false, false, S(16.5f));
+    bool enterTopup = UI::TextBox(topupBox, adminTopupAmount, sizeof(adminTopupAmount), "Nhập số tiền (VD: 100000)...", UI::TB_NUMERIC, false, false, S(16.5f));
 
-    if (UI::Button(Rectangle{ body.x + body.width - S(145.0f), body.y + S(168.0f), S(145.0f), S(44.0f) }, "Xác nhận nạp", UI::BTN_SUCCESS, false, S(15.5f))) {
+    if (enterTopup || UI::Button(Rectangle{ body.x + body.width - S(145.0f), body.y + S(168.0f), S(145.0f), S(44.0f) }, "Xác nhận nạp", UI::BTN_SUCCESS, false, S(15.5f))) {
         float val = (float)atof(adminTopupAmount);
         if (val > 0.0f) {
             um.topupCustomerBalance(c->getId(), val);
@@ -1631,7 +1764,7 @@ void AppUI::DrawAdminInvoices() {
     }
 
     float tableY = barY + S(54.0f);
-    float tableH = (float)GetScreenHeight() - tableY - S(18.0f);
+    float tableH = (float)GetScreenHeight() - UI::HelpBarHeight() - tableY - S(14.0f);
 
     string kw = invoiceSearch;
     MyVector<Invoice> invs = sem.getInvoicesForDisplay();
@@ -1707,7 +1840,7 @@ void AppUI::DrawCustomerMenu() {
     if (!c) return;
 
     float screenW = (float)GetScreenWidth();
-    float screenH = (float)GetScreenHeight();
+    float screenH = (float)GetScreenHeight() - UI::HelpBarHeight();
     float sideW = S(SIDEBAR_W);
     float headerH = S(HEADER_H);
 
@@ -1877,6 +2010,7 @@ void AppUI::DrawCustomerMenu() {
             if (UI::Button(Rectangle{ routeBtnX, y + S(7.0f), routeBtnW, S(32.0f) }, "Chỉ đường", UI::BTN_SECONDARY, false, S(13.5f))) {
                 customerTab = 3;
                 SelectMapStation(st.getStationId(), false, true);
+                UI::ResetFocus();
                 UI::EndClip();
                 return;
             }
@@ -1916,6 +2050,7 @@ void AppUI::DrawCustomerMenu() {
                                 customerSuccessMsg = "";
                                 autoSave();
                                 UI::EndClip();
+                                UI::ResetFocus();
                                 currentState = STATE_CUSTOMER_CHARGING;
                                 return;
                             }
@@ -1972,6 +2107,7 @@ void AppUI::DrawCustomerMenu() {
                     autoSave();
                     toast.Show("Đổi pin xe máy điện thành công!", UI::TOAST_SUCCESS);
                     UI::EndClip();
+                    UI::ResetFocus();
                     currentState = STATE_CUSTOMER_RECEIPT;
                     return;
                 } else {
@@ -2236,7 +2372,7 @@ void AppUI::DrawCustomerCharging() {
     }
 
     float screenW = (float)GetScreenWidth();
-    float screenH = (float)GetScreenHeight();
+    float screenH = (float)GetScreenHeight() - UI::HelpBarHeight();
 
     float boxW = fminf(S(780.0f), screenW - S(60.0f));
     float boxH = S(490.0f);
@@ -2293,6 +2429,7 @@ void AppUI::DrawCustomerCharging() {
             receiptStopReason = "Khách hàng chủ động dừng phiên sạc.";
             autoSave();
             toast.Show("Đã dừng sạc và lập hóa đơn thanh toán!", UI::TOAST_SUCCESS);
+            UI::ResetFocus();
             currentState = STATE_CUSTOMER_RECEIPT;
         }
     }
@@ -2307,7 +2444,7 @@ void AppUI::DrawCustomerReceipt() {
     if (!c) return;
 
     float screenW = (float)GetScreenWidth();
-    float screenH = (float)GetScreenHeight();
+    float screenH = (float)GetScreenHeight() - UI::HelpBarHeight();
 
     float cardW = fminf(S(580.0f), screenW - S(60.0f));
     float cardH = S(520.0f);
@@ -2357,6 +2494,7 @@ void AppUI::DrawCustomerReceipt() {
     float backBtnW = S(280.0f);
     if (UI::Button(Rectangle{ cardX + (cardW - backBtnW) / 2.0f, cardY + cardH - S(62.0f), backBtnW, S(44.0f) },
                    "Quay lại trang chính", UI::BTN_PRIMARY, false, S(16.5f))) {
+        UI::ResetFocus();
         currentState = STATE_CUSTOMER_MENU;
     }
 }
@@ -2382,12 +2520,25 @@ void AppUI::PollMapAsyncEvents() {
     // 1. Nhan ket qua dinh vi IP (IP Geolocation API)
     UserLocation newLoc;
     if (MapService::pollLocationResult(newLoc)) {
-        userLocation = newLoc;
         if (!mapAutoLocated) {
             mapAutoLocated = true;
-            mapCenterLat = newLoc.lat;
-            mapCenterLon = newLoc.lon;
+            // Neu IP nha mang dat may o tinh khac (VD: Hue/Ha Noi...), giu vi tri khoi tao tai DH Bach Khoa Da Nang
+            // de mo ban do len la thay ngay mang luoi tram sac Da Nang (nguoi dung van co the bam "Vi tri cua toi" hoac "Dat vi tri")
+            if (MapService::isInDaNang(newLoc.lat, newLoc.lon)) {
+                userLocation = newLoc;
+                mapCenterLat = newLoc.lat;
+                mapCenterLon = newLoc.lon;
+            } else {
+                userLocation.lat = 16.075016;
+                userLocation.lon = 108.152724;
+                userLocation.label = "ĐH Bách Khoa Đà Nẵng";
+                userLocation.fromApi = false;
+                mapCenterLat = 16.0620;
+                mapCenterLon = 108.2120;
+                mapZoom = 13;
+            }
         } else {
+            userLocation = newLoc;
             mapCenterLat = newLoc.lat;
             mapCenterLon = newLoc.lon;
             toast.Show("Đã định vị: " + userLocation.label, UI::TOAST_INFO);
@@ -2442,9 +2593,22 @@ void AppUI::PollMapAsyncEvents() {
             continue;
         }
 
-        const char* imgExt = (tile.pngBytes[0] == 0xFF && tile.pngBytes[1] == 0xD8) ? ".jpg" : ".png";
+        bool isJpg = (tile.pngBytes[0] == 0xFF && tile.pngBytes[1] == 0xD8);
+        const char* imgExt = isJpg ? ".jpg" : ".png";
         Image img = LoadImageFromMemory(imgExt, tile.pngBytes.data(), (int)tile.pngBytes.size());
-        if (img.data == nullptr) continue;
+        if (img.data == nullptr && !tile.diskPath.empty() && FileExists(tile.diskPath.c_str())) {
+            img = LoadImage(tile.diskPath.c_str());
+        }
+        if (img.data == nullptr) {
+            // Neu giai ma JPEG that bai -> ban Raylib khong ho tro JPG -> tu dong chuyen sang che do 100% PNG
+            if (isJpg && !MapService::isPreferPngTiles()) {
+                MapService::setPreferPngTiles(true);
+                MapService::reportTileDecodeError("Chuyển sang ảnh PNG (Raylib không hỗ trợ JPG)...");
+            } else {
+                MapService::reportTileDecodeError(string("Lỗi giải mã ảnh ") + imgExt);
+            }
+            continue;
+        }
         Texture2D tex = LoadTextureFromImage(img);
         UnloadImage(img);
         if (tex.id == 0) continue;
@@ -2571,12 +2735,13 @@ void AppUI::DrawAdminMap() {
     float startX = S(SIDEBAR_W) + S(24.0f);
     float contentW = (float)GetScreenWidth() - startX - S(24.0f);
     float topY = S(HEADER_H) + S(16.0f);
-    float contentH = (float)GetScreenHeight() - topY - S(16.0f);
+    float contentH = (float)GetScreenHeight() - UI::HelpBarHeight() - topY - S(12.0f);
 
     DrawStationMapPanel(Rectangle{ startX, topY, contentW, contentH }, true);
 }
 
 void AppUI::DrawStationMapPanel(Rectangle area, bool isAdmin) {
+    bool wasPickMode = mapPickLocationMode;
     auto fmtDist = [](double km) -> string {
         if (km < 1.0) return TextFormat("%d m", (int)llround(km * 1000.0));
         if (km < 10.0) return TextFormat("%.2f km", km);
@@ -2615,6 +2780,7 @@ void AppUI::DrawStationMapPanel(Rectangle area, bool isAdmin) {
                            mapPickLocationMode ? "Hủy đặt điểm" : "Đặt vị trí",
                            mapPickLocationMode ? UI::BTN_WARNING : UI::BTN_SECONDARY, false, S(13.5f))) {
                 mapPickLocationMode = !mapPickLocationMode;
+                UI::SetArrowNavEnabled(!mapPickLocationMode);
             }
             cx += wPick + bGap;
 
@@ -2646,6 +2812,7 @@ void AppUI::DrawStationMapPanel(Rectangle area, bool isAdmin) {
                            mapPickLocationMode ? "Hủy đặt điểm" : "Đặt vị trí",
                            mapPickLocationMode ? UI::BTN_WARNING : UI::BTN_SECONDARY, false, S(13.5f))) {
                 mapPickLocationMode = !mapPickLocationMode;
+                UI::SetArrowNavEnabled(!mapPickLocationMode);
             }
             cx += btnEach + bGap;
 
@@ -2746,77 +2913,84 @@ void AppUI::DrawStationMapPanel(Rectangle area, bool isAdmin) {
         };
     };
 
-    // Vung nut noi trong ban do (chi gom thanh lo trinh tren cung & cum Zoom goc duoi phai)
-    float rBarW = fminf(mapRect.width - S(24.0f), S(430.0f));
-    Rectangle topBannerArea = { mapRect.x + S(12.0f), mapRect.y + S(12.0f), rBarW, S(44.0f) };
-    Rectangle zoomArea = { mapRect.x + mapRect.width - S(52.0f), mapRect.y + mapRect.height - S(118.0f), S(42.0f), S(108.0f) };
+    // =================================================================
+    // DIEU KHIEN BAN DO 100% BAN PHIM (KHONG SU DUNG CHUOT)
+    // - WASD (va phim mui ten khi o che do Dat vi tri): Di chuyen ban do
+    // - + / -: Phong to / Thu nho
+    // - [ / ]: Chuyen tram truoc / sau
+    // - L: Dinh vi | P: Dat vi tri xuat phat | N: Tram gan nhat
+    // =================================================================
+    if (UI::InputEnabled() && !UI::IsAnyTextBoxFocused()) {
+        float panStep = 460.0f * GetFrameTime();
+        double panX = 0.0, panY = 0.0;
+        if (IsKeyDown(KEY_W) || (mapPickLocationMode && IsKeyDown(KEY_UP)))    panY -= panStep;
+        if (IsKeyDown(KEY_S) || (mapPickLocationMode && IsKeyDown(KEY_DOWN)))  panY += panStep;
+        if (IsKeyDown(KEY_A) || (mapPickLocationMode && IsKeyDown(KEY_LEFT)))  panX -= panStep;
+        if (IsKeyDown(KEY_D) || (mapPickLocationMode && IsKeyDown(KEY_RIGHT))) panX += panStep;
 
-    Vector2 mouse = GetMousePosition();
-    bool overMap = UI::InputEnabled() && CheckCollisionPointRec(mouse, mapRect);
-    bool overOverlay = CheckCollisionPointRec(mouse, zoomArea) ||
-                       ((mapPickLocationMode || MapService::isRouting() || activeRoute.valid) && CheckCollisionPointRec(mouse, topBannerArea));
-
-    // --- Xu ly Zoom bang con lan chuot (neo tai vi tri con tro chuot) ---
-    if (overMap && !overOverlay) {
-        float wheel = GetMouseWheelMove();
-        if (wheel != 0.0f) {
-            int newZoom = mapZoom + (wheel > 0.0f ? 1 : -1);
-            if (newZoom < 11) newZoom = 11;
-            if (newZoom > 17) newZoom = 17;
-            if (newZoom != mapZoom) {
-                double mWX = centerWX + (mouse.x - (mapRect.x + mapRect.width * 0.5));
-                double mWY = centerWY + (mouse.y - (mapRect.y + mapRect.height * 0.5));
-                double mLat = 0.0, mLon = 0.0;
-                MapService::worldPixelToLatLon(mWX, mWY, mapZoom, mLat, mLon);
-                mapZoom = newZoom;
-                double newMWX = 0.0, newMWY = 0.0;
-                MapService::latLonToWorldPixel(mLat, mLon, mapZoom, newMWX, newMWY);
-                double newCenterWX = newMWX - (mouse.x - (mapRect.x + mapRect.width * 0.5));
-                double newCenterWY = newMWY - (mouse.y - (mapRect.y + mapRect.height * 0.5));
-                MapService::worldPixelToLatLon(newCenterWX, newCenterWY, mapZoom, mapCenterLat, mapCenterLon);
-                MapService::latLonToWorldPixel(mapCenterLat, mapCenterLon, mapZoom, centerWX, centerWY);
-            }
-        }
-    }
-
-    // --- Xu ly Keo ban do (Pan) & Chon vi tri moi (Pick Mode) ---
-    if (overMap && !overOverlay && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
-        if (mapPickLocationMode) {
-            double clickWX = centerWX + (mouse.x - (mapRect.x + mapRect.width * 0.5));
-            double clickWY = centerWY + (mouse.y - (mapRect.y + mapRect.height * 0.5));
-            double newLat = 0.0, newLon = 0.0;
-            MapService::worldPixelToLatLon(clickWX, clickWY, mapZoom, newLat, newLon);
-            userLocation.lat = newLat;
-            userLocation.lon = newLon;
-            userLocation.label = TextFormat("Vị trí đã chọn (%.4f, %.4f)", newLat, newLon);
-            userLocation.fromApi = false;
-            mapPickLocationMode = false;
-            toast.Show("Đã đặt vị trí xuất phát mới trên bản đồ!", UI::TOAST_SUCCESS);
-            if (!selectedMapStationId.empty()) {
-                SelectMapStation(selectedMapStationId, selectedMapIsSwap, false);
-            }
-        } else {
-            mapDragging = true;
-            mapDragStartMouse = mouse;
-            mapDragStartWorldX = centerWX;
-            mapDragStartWorldY = centerWY;
-        }
-    }
-
-    if (mapDragging) {
-        if (IsMouseButtonDown(MOUSE_BUTTON_LEFT)) {
-            double dx = (double)(mouse.x - mapDragStartMouse.x);
-            double dy = (double)(mouse.y - mapDragStartMouse.y);
-            double newCWX = mapDragStartWorldX - dx;
-            double newCWY = mapDragStartWorldY - dy;
+        if (panX != 0.0 || panY != 0.0) {
+            double newCWX = centerWX + panX;
+            double newCWY = centerWY + panY;
             MapService::worldPixelToLatLon(newCWX, newCWY, mapZoom, mapCenterLat, mapCenterLon);
             if (mapCenterLat > 24.0) mapCenterLat = 24.0;
             if (mapCenterLat < 8.0) mapCenterLat = 8.0;
             if (mapCenterLon < 101.0) mapCenterLon = 101.0;
             if (mapCenterLon > 111.0) mapCenterLon = 111.0;
             MapService::latLonToWorldPixel(mapCenterLat, mapCenterLon, mapZoom, centerWX, centerWY);
+        }
+
+        // Phong to / Thu nho bang phim + / -
+        if (IsKeyPressed(KEY_EQUAL) || IsKeyPressed(KEY_KP_ADD)) {
+            if (mapZoom < 17) {
+                mapZoom++;
+                MapService::latLonToWorldPixel(mapCenterLat, mapCenterLon, mapZoom, centerWX, centerWY);
+            }
+        }
+        if (IsKeyPressed(KEY_MINUS) || IsKeyPressed(KEY_KP_SUBTRACT)) {
+            if (mapZoom > 11) {
+                mapZoom--;
+                MapService::latLonToWorldPixel(mapCenterLat, mapCenterLon, mapZoom, centerWX, centerWY);
+            }
+        }
+
+        if (mapPickLocationMode) {
+            if (IsKeyPressed(KEY_ESCAPE)) {
+                mapPickLocationMode = false;
+                UI::SetArrowNavEnabled(true);
+            } else if (wasPickMode && (IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_KP_ENTER) || IsKeyPressed(KEY_SPACE))) {
+                userLocation.lat = mapCenterLat;
+                userLocation.lon = mapCenterLon;
+                userLocation.label = TextFormat("Vị trí đã chọn (%.4f, %.4f)", mapCenterLat, mapCenterLon);
+                userLocation.fromApi = false;
+                mapPickLocationMode = false;
+                UI::SetArrowNavEnabled(true);
+                UI::ConsumeActivation();
+                toast.Show("Đã đặt vị trí xuất phát mới tại tâm ngắm bản đồ!", UI::TOAST_SUCCESS);
+                if (!selectedMapStationId.empty()) {
+                    SelectMapStation(selectedMapStationId, selectedMapIsSwap, false);
+                }
+            }
         } else {
-            mapDragging = false;
+            if (IsKeyPressed(KEY_L) && !MapService::isLocating()) {
+                MapService::requestCurrentLocationAsync();
+            } else if (IsKeyPressed(KEY_P)) {
+                mapPickLocationMode = true;
+                UI::SetArrowNavEnabled(false);
+                UI::ConsumeActivation();
+            } else if (IsKeyPressed(KEY_N)) {
+                FocusNearestStation(true);
+            } else if (!allEntries.empty() && (IsKeyPressed(KEY_LEFT_BRACKET) || IsKeyPressed(KEY_RIGHT_BRACKET))) {
+                int curS = 0;
+                for (int i = 0; i < (int)allEntries.size(); ++i) {
+                    if (allEntries[(size_t)i].id == selectedMapStationId && allEntries[(size_t)i].isSwap == selectedMapIsSwap) {
+                        curS = i;
+                        break;
+                    }
+                }
+                int nEnt = (int)allEntries.size();
+                int nextS = IsKeyPressed(KEY_RIGHT_BRACKET) ? (curS + 1) % nEnt : (curS - 1 + nEnt) % nEnt;
+                SelectMapStation(allEntries[(size_t)nextS].id, allEntries[(size_t)nextS].isSwap, true);
+            }
         }
     }
 
@@ -2909,7 +3083,6 @@ void AppUI::DrawStationMapPanel(Rectangle area, bool isAdmin) {
     }
 
     // 3. Ve cac ghim (Markers) tram sac & tu doi pin
-    int hoveredIdx = -1;
     int selectedIdx = -1;
     for (size_t i = 0; i < allEntries.size(); ++i) {
         if (allEntries[i].id == selectedMapStationId && allEntries[i].isSwap == selectedMapIsSwap) {
@@ -2926,16 +3099,6 @@ void AppUI::DrawStationMapPanel(Rectangle area, bool isAdmin) {
         }
 
         float rad = isSel ? S(16.5f) : S(12.5f);
-        bool hit = overMap && !overOverlay && !mapPickLocationMode &&
-                   (hypotf(mouse.x - pos.x, mouse.y - pos.y) <= rad + S(4.0f));
-        if (hit) hoveredIdx = idx;
-
-        if (hit && IsMouseButtonReleased(MOUSE_BUTTON_LEFT)) {
-            float dragMoved = hypotf(mouse.x - mapDragStartMouse.x, mouse.y - mapDragStartMouse.y);
-            if (dragMoved < 6.0f) {
-                SelectMapStation(e.id, e.isSwap, false);
-            }
-        }
 
         if (isSel) {
             float pulse = 0.5f + 0.5f * sinf((float)GetTime() * 4.0f);
@@ -2980,25 +3143,35 @@ void AppUI::DrawStationMapPanel(Rectangle area, bool isAdmin) {
         Theme::TextCenteredIn(uTag, ur, S(12.0f), WHITE, BOLD);
     }
 
-    // 5. Tooltip khi di chuot vao mot tram chua chon
-    if (hoveredIdx >= 0 && hoveredIdx != selectedIdx) {
-        const MapStationEntry& he = allEntries[(size_t)hoveredIdx];
-        Vector2 hp = geoToScreen(he.lat, he.lon);
-        string tip = he.name + " (" + fmtDist(he.distKm) + ")";
-        tip = Theme::TextFit(tip, S(250.0f), S(13.0f), BOLD);
-        float tw = Theme::TextWidth(tip, S(13.0f), BOLD);
-        Rectangle tr = { hp.x - (tw + S(16.0f)) * 0.5f, hp.y - S(42.0f), tw + S(16.0f), S(25.0f) };
-        Theme::RoundRect(tr, S(6.0f), Color{ 15, 23, 42, 230 });
-        Theme::TextCenteredIn(tip, tr, S(13.0f), WHITE, BOLD);
+    // 5. Ve Tam Ngam (Crosshair) o giua ban do khi dang o che do Dat Vi Tri bang ban phim
+    if (mapPickLocationMode) {
+        float cx = mapRect.x + mapRect.width * 0.5f;
+        float cy = mapRect.y + mapRect.height * 0.5f;
+        float pulse = 0.5f + 0.5f * sinf((float)GetTime() * 5.0f);
+        float arm = S(18.0f);
+        float gap = S(6.0f);
+
+        DrawCircleV(Vector2{ cx, cy }, S(16.0f + 5.0f * pulse), Theme::WithAlpha(DANGER, 65));
+        DrawCircleLines((int)cx, (int)cy, S(13.0f), DANGER);
+        DrawLineEx(Vector2{ cx - arm, cy }, Vector2{ cx - gap, cy }, S(2.4f), DANGER);
+        DrawLineEx(Vector2{ cx + gap, cy }, Vector2{ cx + arm, cy }, S(2.4f), DANGER);
+        DrawLineEx(Vector2{ cx, cy - arm }, Vector2{ cx, cy - gap }, S(2.4f), DANGER);
+        DrawLineEx(Vector2{ cx, cy + gap }, Vector2{ cx, cy + arm }, S(2.4f), DANGER);
+        DrawCircleV(Vector2{ cx, cy }, S(3.2f), DANGER);
+
+        string gpsTag = TextFormat("%.4f, %.4f", mapCenterLat, mapCenterLon);
+        float gw = Theme::TextWidth(gpsTag, S(12.0f), BOLD) + S(14.0f);
+        Rectangle gr = { cx - gw * 0.5f, cy + S(22.0f), gw, S(22.0f) };
+        Theme::RoundRect(gr, S(6.0f), Color{ 15, 23, 42, 225 });
+        Theme::TextCenteredIn(gpsTag, gr, S(12.0f), WHITE, BOLD);
     }
 
     // 6. Thanh noi phia tren ban do: Thong tin lo trinh OSRM gon dep (khong con nut Google Maps)
     if (mapPickLocationMode) {
         Rectangle pickBanner = { mapRect.x + S(12.0f), mapRect.y + S(12.0f), mapRect.width - S(24.0f), S(38.0f) };
         Theme::RoundRect(pickBanner, S(10.0f), PRIMARY);
-        Theme::TextCenteredIn("Nhấn vào bất kỳ điểm nào trên bản đồ để đặt vị trí xuất phát (ESC để hủy)",
-                              pickBanner, S(14.0f), WHITE, BOLD);
-        if (IsKeyPressed(KEY_ESCAPE)) mapPickLocationMode = false;
+        Theme::TextCenteredIn("Dùng ↑↓←→ / WASD di chuyển tâm ngắm • +/- Zoom • Enter: Đặt vị trí • Esc: Hủy",
+                              pickBanner, S(13.5f), WHITE, BOLD);
     } else if (MapService::isRouting() || activeRoute.valid) {
         string infoText = MapService::isRouting()
             ? "Đang tính lộ trình đường bộ (OSRM)..."
@@ -3050,6 +3223,26 @@ void AppUI::DrawStationMapPanel(Rectangle area, bool isAdmin) {
         Rectangle ar = { zx - aw - S(18.0f), mapRect.y + mapRect.height - S(28.0f), aw + S(12.0f), S(18.0f) };
         Theme::RoundRect(ar, S(4.0f), Color{ 255, 255, 255, 220 });
         Theme::TextCenteredIn(attr, ar, S(11.0f), TEXT_SECONDARY, REGULAR);
+    }
+
+    // 9. Hien thi thong bao chan doan + nut Thu lai neu toan bo o ban do chua tai duoc
+    if (tileCache.empty()) {
+        string tileErr = MapService::getLastTileError();
+        if (!tileErr.empty()) {
+            string msg = "Lỗi tải bản đồ (" + tileErr + ")";
+            float tw = Theme::TextWidth(msg, S(13.0f), BOLD);
+            float retryW = S(76.0f);
+            float boxW = fminf(mapRect.width - S(24.0f), tw + retryW + S(32.0f));
+            Rectangle eBar = { mapRect.x + mapRect.width - boxW - S(12.0f), mapRect.y + S(12.0f), boxW, S(36.0f) };
+            Theme::RoundRect(eBar, S(8.0f), WARNING_SOFT);
+            Theme::RoundRectLines(eBar, S(8.0f), 1.2f, WARNING);
+            Theme::Text(Theme::TextFit(msg, boxW - retryW - S(22.0f), S(13.0f), BOLD),
+                        eBar.x + S(10.0f), eBar.y + S(10.0f), S(13.0f), WARNING, BOLD);
+            if (UI::Button(Rectangle{ eBar.x + eBar.width - retryW - S(5.0f), eBar.y + S(4.0f), retryW, S(28.0f) },
+                           "Thử lại", UI::BTN_WARNING, false, S(12.5f))) {
+                MapService::resetTileRequests();
+            }
+        }
     }
 
     UI::EndClip();
@@ -3106,15 +3299,15 @@ void AppUI::DrawStationMapPanel(Rectangle area, bool isAdmin) {
     } else {
         for (int k = 0; k < (int)filteredIdx.size(); ++k) {
             float iy = scrollView.y + k * (itemH + itemGap) - scrollMapList;
-            if (iy + itemH < scrollView.y || iy > scrollView.y + scrollView.height) continue;
+            if (iy + itemH < scrollView.y - itemH * 1.5f || iy > scrollView.y + scrollView.height + itemH * 1.5f) continue;
 
             int idx = filteredIdx[(size_t)k];
             const MapStationEntry& e = allEntries[(size_t)idx];
             bool isSel = (idx == selectedIdx);
 
             Rectangle card = { scrollView.x, iy, itemW, itemH };
-            bool hover = UI::MouseIn(card);
-            Color bg = isSel ? PRIMARY_SOFT : (hover ? SURFACE_ALT : SURFACE);
+            bool cardFocused = UI::IsItemFocused(card, "item");
+            Color bg = isSel ? PRIMARY_SOFT : (cardFocused ? SURFACE_ALT : SURFACE);
             Theme::RoundRect(card, S(9.0f), bg);
             Theme::RoundRectLines(card, S(9.0f), isSel ? 1.8f : 1.0f, isSel ? PRIMARY : BORDER);
             Theme::RoundRect(Rectangle{ card.x, card.y + S(2.0f), S(4.5f), card.height - S(4.0f) }, S(2.5f), e.pinColor);
@@ -3178,6 +3371,7 @@ void AppUI::DrawStationMapPanel(Rectangle area, bool isAdmin) {
 
         if (isAdmin) {
             if (UI::Button(Rectangle{ dx, actY, dw, S(36.0f) }, "Quản lý trạm & cổng sạc", UI::BTN_PRIMARY, false, S(14.0f))) {
+                UI::ResetFocus();
                 currentState = STATE_ADMIN_STATIONS;
             }
         } else {
@@ -3200,6 +3394,7 @@ void AppUI::DrawStationMapPanel(Rectangle area, bool isAdmin) {
                             toast.Show("Số dư ví tối thiểu 10.000 VND để sạc!", UI::TOAST_ERROR);
                         } else if (sem.startSession(cust->getId(), sel.id, freePortId, sm, um)) {
                             autoSave();
+                            UI::ResetFocus();
                             currentState = STATE_CUSTOMER_CHARGING;
                             return;
                         }
@@ -3223,6 +3418,7 @@ void AppUI::DrawStationMapPanel(Rectangle area, bool isAdmin) {
                             receiptStopReason = swapMsg;
                             autoSave();
                             toast.Show("Đổi pin xe máy điện thành công!", UI::TOAST_SUCCESS);
+                            UI::ResetFocus();
                             currentState = STATE_CUSTOMER_RECEIPT;
                             return;
                         } else {

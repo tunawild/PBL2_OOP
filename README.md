@@ -54,14 +54,14 @@ Dữ liệu tài khoản nằm trong thư mục `Data/`. Bạn có thể dùng n
   - Vẫn hỗ trợ thêm, sửa, xóa thủ công trạm sạc và tủ đổi pin khi cần demo.
   - Thêm/xóa cổng sạc (`AC Standard`, `DC Fast`, `Supercharge`), cập nhật đơn giá, chuyển trạng thái **Trống / Bảo trì**.
   - Nạp đầy lại toàn bộ pin cho tủ đổi pin xe máy.
-- **Bản đồ trạm sạc**: Xem toàn bộ mạng lưới trạm sạc & tủ đổi pin trên bản đồ tương tác (kéo, phóng to/thu nhỏ, định vị hiện tại, tìm đường thực tế OSRM, đồng bộ API).
+- **Bản đồ trạm sạc**: Xem toàn bộ mạng lưới trạm sạc & tủ đổi pin trên bản đồ tương tác (điều khiển 100% bằng bàn phím: `WASD` di chuyển, `+/-` phóng to/thu nhỏ, `[/]` chuyển trạm, `L` định vị, `P` đặt vị trí bằng tâm ngắm, `N` tìm trạm gần nhất, chỉ đường OSRM, đồng bộ API).
 - **Khách hàng**: Thêm, sửa, xóa khách hàng; tìm kiếm theo tên/SĐT/biển số; sắp xếp theo số dư ví; **nạp tiền vào ví điện tử**.
 - **Hóa đơn & Thanh toán**: Tra cứu lịch sử hóa đơn toàn hệ thống, lọc theo từ khóa và sắp xếp theo số tiền hoặc thời gian.
 
 ### Phân hệ Khách hàng (Customer)
 - **Bản đồ & Chỉ đường thời gian thực**:
   - Hiển thị bản đồ tương tác ngay trong ứng dụng (*Esri World Street Map / OpenStreetMap Tiles*, có bộ nhớ đệm ổ cứng `cache/tiles_v3/` và cơ chế tự động tải lại + hiển thị ô cha mượt mà).
-  - Tự động định vị vị trí hiện tại qua **IP Geolocation API** hoặc cho phép **click đặt vị trí xuất phát bất kỳ trên bản đồ**.
+  - Tự động định vị vị trí hiện tại qua **IP Geolocation API** hoặc cho phép **đặt vị trí xuất phát bất kỳ trên bản đồ bằng tâm ngắm bàn phím (`P` -> `↑↓←→/WASD` -> `Enter`)**.
   - Sắp xếp danh sách trạm gần nhất theo công thức **Haversine**, vẽ **tuyến đường bộ thực tế (OSRM Routing API)** kèm quãng đường (`km`) & thời gian dự kiến (`phút`), hỗ trợ nhấn **Bắt đầu sạc / Đổi pin ngay** trực tiếp từ bản đồ.
 - **Sạc điện trực tiếp** *(Ô tô điện & Xe máy điện)*:
   - Chọn cổng sạc đang trống -> Nhấn **Bắt đầu sạc** *(yêu cầu pin < 100% và ví >= 10.000 VND)*.
@@ -70,6 +70,32 @@ Dữ liệu tài khoản nằm trong thư mục `Data/`. Bạn có thể dùng n
 - **Đổi pin nhanh** *(Chỉ dành cho Xe máy điện)*:
   - Chọn tủ đổi pin còn pin đầy -> Nhấn **Đổi pin ngay** -> Pin xe lên ngay **100%**, trừ phí cố định và nhận biên lai.
 - **Lịch sử hóa đơn & Tài khoản**: Xem lại các hóa đơn đã giao dịch, cập nhật thông tin xe/dung lượng pin và đổi mật khẩu.
+
+---
+
+## 3.5. Điều khiển thuần bàn phím (100% Keyboard Control — Không sử dụng chuột)
+
+Toàn bộ giao diện hoạt động **100% bằng bàn phím** (vô hiệu hóa hoàn toàn chuột), đi kèm khung viền sáng nhận diện phần tử đang chọn (*Keyboard Focus Ring*), tự động cuộn danh sách theo con trỏ và thanh gợi ý phím tắt động ở đáy cửa sổ:
+
+| Phím | Chức năng |
+| :--- | :--- |
+| **`↑` `↓` `←` `→`** | Di chuyển con trỏ chọn (*Focus*) theo không gian 2D giữa các nút, ô nhập, menu, danh sách, bảng |
+| **`Tab` / `Shift + Tab`** | Chuyển tuần tự tới phần tử kế tiếp / trước đó |
+| **`Enter` / `Space`** | Kích hoạt nút đang chọn, bật/tắt checkbox, mở trạm trên bản đồ, xác nhận hộp thoại *(trong ô nhập: `Enter` để gửi/đăng nhập)* |
+| **`Ctrl + Backspace`** | Xóa nhanh toàn bộ nội dung trong ô nhập đang chọn |
+| **`Ctrl + C` / `Ctrl + V`** | Sao chép / dán văn bản trong ô nhập (hỗ trợ gõ tiếng Việt UniKey/EVKey) |
+| **`PgUp` / `PgDn`** *(hoặc **`Ctrl + ↑/↓`**)* | Cuộn danh sách / bảng dữ liệu lên xuống; **`Home` / `End`** về đầu / cuối danh sách |
+| **`F1` – `F5`** *(Admin)* / **`F1` – `F4`** *(Khách)* | Chuyển nhanh giữa các mục trên thanh bên *(Tổng quan, Trạm sạc, Bản đồ, Khách hàng, Hóa đơn / Tài khoản)* |
+| **`F10`** | Mở hộp thoại xác nhận **Đăng xuất** |
+| **`Esc`** | Đóng hộp thoại xác nhận, đóng form thêm/sửa, hủy chế độ đặt vị trí trên bản đồ |
+
+**Phím điều khiển riêng trên màn hình Bản đồ (khi không gõ trong ô tìm kiếm):**
+- **`W` / `A` / `S` / `D`**: Di chuyển (pan) bản đồ lên / trái / xuống / phải.
+- **`+` / `-`** *(hoặc `=` / `-`)*: Phóng to / thu nhỏ bản đồ (`Z11`–`Z17`).
+- **`[` / `]`**: Chuyển nhanh sang trạm sạc trước / sau trong danh sách gần nhất.
+- **`L`**: Định vị vị trí hiện tại (IP Geolocation).
+- **`N`**: Tìm & chỉ đường tới trạm sạc trống gần nhất.
+- **`P`**: Bật chế độ **Đặt vị trí xuất phát** — dùng **`↑↓←→` / `WASD`** di chuyển tâm ngắm đỏ ở giữa bản đồ, nhấn **`Enter` / `Space`** để xác nhận hoặc **`Esc`** để hủy.
 
 ---
 

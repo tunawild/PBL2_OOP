@@ -51,6 +51,7 @@ struct TilePayload {
     int x;
     int y;
     string key;
+    string diskPath;
     vector<unsigned char> pngBytes;
     bool success;
 
@@ -96,8 +97,12 @@ public:
     // --- Tai o ban do (Map Tiles) bat dong bo + Cache o cung ---
     static string makeTileKey(int z, int x, int y);
     static void setActiveZoom(int zoom);
+    static void setPreferPngTiles(bool preferPng);
+    static bool isPreferPngTiles();
     static void requestTile(int z, int x, int y);
     static void markTileEvicted(const string& key);
     static bool pollLoadedTile(TilePayload& outTile);
     static void resetTileRequests();
+    static string getLastTileError();
+    static void reportTileDecodeError(const string& err);
 };
