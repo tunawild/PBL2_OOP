@@ -173,6 +173,17 @@ void AppUI::Init() {
     Theme::LoadFonts();
     uiFont = Theme::GetFont(Theme::REGULAR, S(Theme::FS_BODY));
     MapService::init();
+    // Tu dong kiem tra ban Raylib tren may hien tai co ho tro giai ma .jpg khong
+    // Neu KHONG (VD: ban Raylib tat SUPPORT_FILEFORMAT_JPG), tu dong dung 100% tile PNG
+    if (FileExists("assets/login_bg.jpg")) {
+        Image jpgProbe = LoadImage("assets/login_bg.jpg");
+        if (jpgProbe.data != nullptr) {
+            UnloadImage(jpgProbe);
+            MapService::setPreferPngTiles(false);
+        } else {
+            MapService::setPreferPngTiles(true);
+        }
+    }
     MapService::requestCurrentLocationAsync();
 
     if (FileExists("assets/login_bg.png")) {
@@ -2442,9 +2453,16 @@ void AppUI::PollMapAsyncEvents() {
             continue;
         }
 
-        const char* imgExt = (tile.pngBytes[0] == 0xFF && tile.pngBytes[1] == 0xD8) ? ".jpg" : ".png";
+        bool isJpg = (tile.pngBytes[0] == 0xFF && tile.pngBytes[1] == 0xD8);
+        const char* imgExt = isJpg ? ".jpg" : ".png";
         Image img = LoadImageFromMemory(imgExt, tile.pngBytes.data(), (int)tile.pngBytes.size());
-        if (img.data == nullptr) continue;
+        if (img.data == nullptr) {
+            // Neu giai ma JPEG that bai -> ban Raylib khong ho tro JPG -> tu dong chuyen sang che do 100% PNG
+            if (isJpg && !MapService::isPreferPngTiles()) {
+                MapService::setPreferPngTiles(true);
+            }
+            continue;
+        }
         Texture2D tex = LoadTextureFromImage(img);
         UnloadImage(img);
         if (tex.id == 0) continue;
