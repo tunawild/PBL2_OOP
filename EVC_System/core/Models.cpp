@@ -360,6 +360,33 @@ float ChargingStation::calculateServiceCost(float energyKWh, float unitPrice) co
     return energyKWh * unitPrice;
 }
 
+int ChargingStation::getAvailableUnits() const {
+    int avail = 0;
+    for (size_t i = 0; i < ports.size(); ++i) {
+        if (ports[i].getStatus() == AVAILABLE) avail++;
+    }
+    return avail;
+}
+
+int ChargingStation::getTotalUnits() const {
+    return (int)ports.size();
+}
+
+int ChargingStation::getMapStatusCode() const {
+    int avail = 0, occ = 0;
+    for (size_t i = 0; i < ports.size(); ++i) {
+        if (ports[i].getStatus() == AVAILABLE) avail++;
+        else if (ports[i].getStatus() == OCCUPIED) occ++;
+    }
+    if (avail > 0) return 0; // Trong
+    if (occ > 0) return 1;   // Ban
+    return 2;                // Bao tri / chua co cong
+}
+
+string ChargingStation::getMapStatusSummary() const {
+    return "[" + stationId + "] " + to_string(getAvailableUnits()) + "/" + to_string(getTotalUnits()) + " cổng trống";
+}
+
 ostream& operator<<(ostream& os, const ChargingStation& st) {
     os << "[" << st.stationId << "] " << st.name << " - " << st.address
        << " | So cong: " << st.ports.size()
@@ -426,6 +453,26 @@ bool SwapStation::isVehicleSupported(const Vehicle& v) const {
 float SwapStation::calculateServiceCost(float energyKWh, float unitPrice) const {
     (void)energyKWh;
     return (unitPrice > 0.0f) ? unitPrice : swapFee;
+}
+
+bool SwapStation::isSwapStation() const {
+    return true;
+}
+
+int SwapStation::getAvailableUnits() const {
+    return availableBatteries;
+}
+
+int SwapStation::getTotalUnits() const {
+    return totalSlots;
+}
+
+int SwapStation::getMapStatusCode() const {
+    return 3; // Tu doi pin
+}
+
+string SwapStation::getMapStatusSummary() const {
+    return "Tủ đổi pin • " + to_string(availableBatteries) + "/" + to_string(totalSlots) + " pin đầy";
 }
 
 ostream& operator<<(ostream& os, const SwapStation& sw) {

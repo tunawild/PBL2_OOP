@@ -1,23 +1,24 @@
 #pragma once
 #include <string>
 #include <iostream>
+#include <cstdio>
+#include <stdexcept>
 
 using namespace std;
 
 // =====================================================================
 // 1. CAU TRUC DU LIEU 1: MANG DONG TU CAI DAT MYVECTOR<T>
-//    + THUAT TOAN SAP XEP NHANH QUICKSORT O(N LOG N)
-//    + THUAT TOAN SAP XEP TRON ON DINH MERGESORT O(N LOG N)
-//    + THUAT TOAN TIM KIEM NHI PHAN BINARY SEARCH O(LOG N)
+//    + THUAT TOAN SAP XEP MERGESORT + INSERTIONSORT (LECTURES 1-2)
+//      - On dinh (Stable Sort), do phuc tap O(n log n) trong moi truong hop
+//      - Tu dong dung InsertionSort cho mang nho (<= 16 phan tu, khong cap phat phu)
 // =====================================================================
 
 /**
  * @brief Lop Template MyVector<T> tu cai dat mang dong thay the std::vector.
- * - Ho tro day du: them cuoi O(1) amortized (push_back), xoa O(n) (erase, removeAt),
- *   truy cap ngau nhien O(1) (operator[]), duyet Iterator (begin, end).
- * - Thuat toan sap xep: QuickSort O(n log n) cho sortAscending/sortDescending
- *   va MergeSort O(n log n) on dinh (Stable Sort) cho sort(Compare).
- * - Thuat toan tim kiem: Binary Search O(log n) tren danh sach da sap xep.
+ * - Ho tro: push_back O(1) amortized, erase/removeAt O(n), operator[] O(1),
+ *   at() kiem tra bien (std::out_of_range), duyet Iterator begin()/end().
+ * - Sap xep thong nhat 1 thuat toan: MergeSort O(n log n) ket hop InsertionSort
+ *   cho doan nho <= 16 phan tu (Lectures 1-2).
  */
 template <typename T>
 class MyVector {
@@ -41,59 +42,31 @@ private:
     }
 
     /**
-     * @brief Hoan doi 2 phan tu
+     * @brief Thuat toan InsertionSort (Lectures 1-2) on dinh, nhanh tren mang nho (<= 16 phan tu)
      */
-    static void swapElem(T& a, T& b) {
-        T tmp = a;
-        a = b;
-        b = tmp;
-    }
-
-    /**
-     * @brief Thuat toan QuickSort tang dan - Do phuc tap trung binh O(n log n)
-     * Su dung phan hoach Hoare voi chot (pivot) o giua mang
-     */
-    void quickSortAsc(int left, int right) {
-        int i = left, j = right;
-        T pivot = data[left + (right - left) / 2];
-        while (i <= j) {
-            while (pivot > data[i]) i++;
-            while (data[j] > pivot) j--;
-            if (i <= j) {
-                swapElem(data[i], data[j]);
-                i++;
-                j--;
+    template <typename Compare>
+    void insertionSort(size_t left, size_t right, Compare comp) {
+        for (size_t i = left + 1; i <= right; ++i) {
+            T key = data[i];
+            size_t j = i;
+            while (j > left && comp(key, data[j - 1])) {
+                data[j] = data[j - 1];
+                --j;
             }
+            data[j] = key;
         }
-        if (left < j) quickSortAsc(left, j);
-        if (i < right) quickSortAsc(i, right);
     }
 
     /**
-     * @brief Thuat toan QuickSort giam dan - Do phuc tap trung binh O(n log n)
-     */
-    void quickSortDesc(int left, int right) {
-        int i = left, j = right;
-        T pivot = data[left + (right - left) / 2];
-        while (i <= j) {
-            while (pivot < data[i]) i++;
-            while (data[j] < pivot) j--;
-            if (i <= j) {
-                swapElem(data[i], data[j]);
-                i++;
-                j--;
-            }
-        }
-        if (left < j) quickSortDesc(left, j);
-        if (i < right) quickSortDesc(i, right);
-    }
-
-    /**
-     * @brief Thuat toan MergeSort O(n log n) on dinh (Stable Sort) voi ham so sanh Compare
+     * @brief Thuat toan MergeSort O(n log n) on dinh (Lectures 1-2) ket hop InsertionSort cutoff
      */
     template <typename Compare>
     void mergeSort(size_t left, size_t right, T* aux, Compare comp) {
         if (left >= right) return;
+        if (right - left <= 16) {
+            insertionSort(left, right, comp);
+            return;
+        }
         size_t mid = left + (right - left) / 2;
         mergeSort(left, mid, aux, comp);
         mergeSort(mid + 1, right, aux, comp);
@@ -190,55 +163,50 @@ public:
     T& operator[](size_t index) { return data[index]; }
     const T& operator[](size_t index) const { return data[index]; }
 
+    /**
+     * @brief Truy cap phan tu co kiem tra bien (OOP8 Exception: nem std::out_of_range)
+     */
+    T& at(size_t index) {
+        if (index >= count) throw out_of_range("MyVector::at() vuot qua chi so hop le");
+        return data[index];
+    }
+    const T& at(size_t index) const {
+        if (index >= count) throw out_of_range("MyVector::at() vuot qua chi so hop le");
+        return data[index];
+    }
+
     T* begin() { return data; }
     T* end() { return data + count; }
     const T* begin() const { return data; }
     const T* end() const { return data + count; }
 
     /**
-     * @brief Sap xep tang dan bang QuickSort O(n log n) su dung toan tu > cua T
+     * @brief Sap xep tang dan on dinh O(n log n) su dung toan tu > cua T
      */
     void sortAscending() {
-        if (count < 2) return;
-        quickSortAsc(0, (int)count - 1);
+        sort([](const T& a, const T& b) { return b > a; });
     }
 
     /**
-     * @brief Sap xep giam dan bang QuickSort O(n log n) su dung toan tu < cua T
+     * @brief Sap xep giam dan on dinh O(n log n) su dung toan tu < cua T
      */
     void sortDescending() {
-        if (count < 2) return;
-        quickSortDesc(0, (int)count - 1);
+        sort([](const T& a, const T& b) { return b < a; });
     }
 
     /**
-     * @brief Sap xep tuy chinh bang MergeSort O(n log n) on dinh (Stable Sort)
+     * @brief Sap xep tuy chinh bang MergeSort + InsertionSort O(n log n) on dinh (Lectures 1-2)
      */
     template <typename Compare>
     void sort(Compare comp) {
         if (count < 2) return;
+        if (count <= 16) {
+            insertionSort(0, count - 1, comp);
+            return;
+        }
         T* aux = new T[count];
         mergeSort(0, count - 1, aux, comp);
         delete[] aux;
-    }
-
-    /**
-     * @brief Thuat toan Tim kiem nhi phan (Binary Search) - Do phuc tap O(log n)
-     * Ap dung tren mang da sap xep tang dan theo khoa trich xuat boi getKey(elem).
-     * @return Chi so phan tu neu tim thay, hoac -1 neu khong tim thay.
-     */
-    template <typename Key, typename KeyExtractor>
-    int binarySearch(const Key& targetKey, KeyExtractor getKey) const {
-        int left = 0;
-        int right = (int)count - 1;
-        while (left <= right) {
-            int mid = left + (right - left) / 2;
-            Key midKey = getKey(data[mid]);
-            if (midKey == targetKey) return mid;
-            if (midKey < targetKey) left = mid + 1;
-            else right = mid - 1;
-        }
-        return -1;
     }
 };
 
@@ -265,15 +233,19 @@ private:
     size_t itemCount;       // So phan tu dang luu trong bang bam
 
     /**
-     * @brief Ham bam FNV-1a (Fowler-Noll-Vo) cho chuoi string - Phan bo deu, it dung do
+     * @brief Ham bam FNV-1a 32-bit (Fowler-Noll-Vo) dung chung cho hashFunc() va rehash()
      */
-    size_t hashFunc(const string& key) const {
+    static unsigned int fnv1aHash(const string& key) {
         unsigned int h = 2166136261u;
         for (size_t i = 0; i < key.size(); ++i) {
             h ^= (unsigned char)key[i];
             h *= 16777619u;
         }
-        return (size_t)(h % bucketCount);
+        return h;
+    }
+
+    size_t hashFunc(const string& key) const {
+        return (size_t)(fnv1aHash(key) % bucketCount);
     }
 
     /**
@@ -287,12 +259,7 @@ private:
             HashNode* cur = buckets[i];
             while (cur) {
                 HashNode* nxt = cur->next;
-                unsigned int h = 2166136261u;
-                for (size_t c = 0; c < cur->key.size(); ++c) {
-                    h ^= (unsigned char)cur->key[c];
-                    h *= 16777619u;
-                }
-                size_t idx = (size_t)(h % newBucketCount);
+                size_t idx = (size_t)(fnv1aHash(cur->key) % newBucketCount);
                 cur->next = newBuckets[idx];
                 newBuckets[idx] = cur;
                 cur = nxt;
@@ -372,6 +339,22 @@ public:
     bool contains(const string& key) const {
         V dummy;
         return get(key, dummy);
+    }
+
+    /**
+     * @brief Nap chong toan tu [] (OOP4) truy cap / khoi tao gia tri theo key O(1)
+     */
+    V& operator[](const string& key) {
+        if ((itemCount + 1) * 4 > bucketCount * 3) {
+            rehash(bucketCount * 2);
+        }
+        size_t idx = hashFunc(key);
+        for (HashNode* cur = buckets[idx]; cur != nullptr; cur = cur->next) {
+            if (cur->key == key) return cur->value;
+        }
+        buckets[idx] = new HashNode(key, V(), buckets[idx]);
+        itemCount++;
+        return buckets[idx]->value;
     }
 
     /**
@@ -501,8 +484,14 @@ public:
         return true;
     }
 
-    T& front() { return buffer[head]; }
-    const T& front() const { return buffer[head]; }
+    T& front() {
+        if (count == 0) throw out_of_range("MyQueue::front() tren hang doi rong");
+        return buffer[head];
+    }
+    const T& front() const {
+        if (count == 0) throw out_of_range("MyQueue::front() tren hang doi rong");
+        return buffer[head];
+    }
 
     bool empty() const { return count == 0; }
     size_t size() const { return count; }
@@ -515,9 +504,119 @@ public:
 };
 
 // =====================================================================
-// 4. THUAT TOAN DOI SANH CHUOI BOYER-MOORE-HORSPOOL (BMH)
-//    - Su dung bang dich chuyen ky tu xau (Bad-Character Shift Table 256 byte)
-//    - Tim kiem chuoi con khong phan biet hoa thuong voi toc do trung binh O(N / M)
+// 3B. CAU TRUC DU LIEU TONG HOP (OOP7 CLASS TEMPLATE + CTDL):
+//     INDEXEDSTORE<T, KEYEXTRACTOR> = MYVECTOR<T> + MYHASHMAP<SIZE_T>
+//     - Dong goi cung luc mang dong (duyet tuan tu) va bang bam (tra cuu O(1))
+//     - Luon bao toan bat bien chi muc => bo hoan toan code lap & fallback O(n)
+// =====================================================================
+
+namespace Algorithm {
+    /**
+     * @brief Function Template (OOP7) sinh ma tu tang dang <prefix><so 2 chu so>
+     * (VD: C05, ST18, SW03, P04) dung chung cho moi danh sach doi tuong.
+     */
+    template <typename T, typename KeyFn>
+    inline string generateNextId(const MyVector<T>& vec, const string& prefix, KeyFn getKey) {
+        int maxId = 0;
+        size_t pLen = prefix.size();
+        for (size_t i = 0; i < vec.size(); ++i) {
+            string id = getKey(vec[i]);
+            if (id.size() > pLen && id.compare(0, pLen, prefix) == 0) {
+                try {
+                    int num = stoi(id.substr(pLen));
+                    if (num > maxId) maxId = num;
+                } catch (...) {}
+            }
+        }
+        char buf[32];
+        snprintf(buf, sizeof(buf), "%s%02d", prefix.c_str(), maxId + 1);
+        return string(buf);
+    }
+}
+
+template <typename T, typename KeyExtractor>
+class IndexedStore {
+private:
+    MyVector<T> items;
+    MyHashMap<size_t> idIndex;
+    KeyExtractor keyOf;
+
+public:
+    void rebuildIndex() {
+        idIndex.clear();
+        for (size_t i = 0; i < items.size(); ++i) {
+            idIndex.put(keyOf(items[i]), i);
+        }
+    }
+
+    void clear() {
+        items.clear();
+        idIndex.clear();
+    }
+
+    size_t size() const { return items.size(); }
+    bool empty() const { return items.empty(); }
+
+    MyVector<T>& raw() { return items; }
+    const MyVector<T>& raw() const { return items; }
+
+    /**
+     * @brief Tra cuu phan tu theo khoa chinh O(1) qua Bang bam
+     */
+    T* findById(const string& key) {
+        size_t idx = 0;
+        if (idIndex.get(key, idx) && idx < items.size() && keyOf(items[idx]) == key) {
+            return &items[idx];
+        }
+        return nullptr;
+    }
+
+    const T* findById(const string& key) const {
+        size_t idx = 0;
+        if (idIndex.get(key, idx) && idx < items.size() && keyOf(items[idx]) == key) {
+            return &items[idx];
+        }
+        return nullptr;
+    }
+
+    bool contains(const string& key) const {
+        return findById(key) != nullptr;
+    }
+
+    /**
+     * @brief Them phan tu O(1) amortized va cap nhat chi muc Bang bam O(1)
+     */
+    void add(const T& item) {
+        items.push_back(item);
+        idIndex.put(keyOf(item), items.size() - 1);
+    }
+
+    /**
+     * @brief Xoa phan tu theo khoa chinh (co dieu kien tuy chon) va dong bo chi muc
+     */
+    template <typename CanRemovePred>
+    bool removeByIdIf(const string& key, CanRemovePred canRemove) {
+        size_t idx = 0;
+        if (!idIndex.get(key, idx) || idx >= items.size() || keyOf(items[idx]) != key) {
+            return false;
+        }
+        if (!canRemove(items[idx])) return false;
+        items.removeAt(idx);
+        rebuildIndex();
+        return true;
+    }
+
+    bool removeById(const string& key) {
+        return removeByIdIf(key, [](const T&) { return true; });
+    }
+
+    string generateNextId(const string& prefix) const {
+        return Algorithm::generateNextId(items, prefix, keyOf);
+    }
+};
+
+// =====================================================================
+// 4. TIEN ICH TIM KIEM CHUOI TIENG VIET KHONG PHAN BIET DAU / HOA-THUONG
 // =====================================================================
 
 namespace Algorithm {
@@ -587,35 +686,13 @@ namespace Algorithm {
     }
 
     /**
-     * @brief Thuat toan Boyer-Moore-Horspool (BMH) tim pattern trong text
-     * (khong phan biet hoa/thuong va khong phan biet dau tieng Viet).
-     * Nhay coc qua cac ky tu khong khop nho bang dich chuyen shift[256].
+     * @brief Tim chuoi con khong phan biet hoa/thuong va khong phan biet dau tieng Viet
      */
-    inline bool containsBMH(const string& rawText, const string& rawPattern) {
+    inline bool containsText(const string& rawText, const string& rawPattern) {
         if (rawPattern.empty()) return true;
-        string text = normalizeVietnamese(rawText);
         string pattern = normalizeVietnamese(rawPattern);
-        size_t n = text.size();
-        size_t m = pattern.size();
-        if (m == 0) return true;
-        if (n < m) return false;
-
-        size_t shift[256];
-        for (size_t i = 0; i < 256; ++i) shift[i] = m;
-        for (size_t i = 0; i + 1 < m; ++i) {
-            shift[(unsigned char)pattern[i]] = m - 1 - i;
-        }
-
-        size_t idx = 0;
-        while (idx <= n - m) {
-            size_t j = m;
-            while (j > 0 && text[idx + j - 1] == pattern[j - 1]) {
-                j--;
-            }
-            if (j == 0) return true; // Tim thay chuoi con tai vi tri idx
-            idx += shift[(unsigned char)text[idx + m - 1]];
-        }
-        return false;
+        if (pattern.empty()) return true;
+        return normalizeVietnamese(rawText).find(pattern) != string::npos;
     }
 }
 
@@ -897,6 +974,13 @@ public:
     virtual string getStationCategory() const = 0;
     virtual bool isVehicleSupported(const Vehicle& v) const = 0;
     virtual float calculateServiceCost(float energyKWh, float unitPrice) const = 0;
+
+    // --- Phuong thuc ao da hinh phuc vu Ban do & Thong ke (OOP6 Polymorphism) ---
+    virtual bool isSwapStation() const { return false; }
+    virtual int getAvailableUnits() const = 0;
+    virtual int getTotalUnits() const = 0;
+    virtual int getMapStatusCode() const = 0;       // 0: trong, 1: ban, 2: bao tri, 3: doi pin
+    virtual string getMapStatusSummary() const = 0;
 };
 
 // =====================================================================
@@ -922,6 +1006,10 @@ public:
     virtual string getStationCategory() const override;
     virtual bool isVehicleSupported(const Vehicle& v) const override;
     virtual float calculateServiceCost(float energyKWh, float unitPrice) const override;
+    virtual int getAvailableUnits() const override;
+    virtual int getTotalUnits() const override;
+    virtual int getMapStatusCode() const override;
+    virtual string getMapStatusSummary() const override;
 
     friend ostream& operator<<(ostream& os, const ChargingStation& st);
 };
@@ -956,6 +1044,11 @@ public:
     virtual string getStationCategory() const override;
     virtual bool isVehicleSupported(const Vehicle& v) const override;
     virtual float calculateServiceCost(float energyKWh, float unitPrice) const override;
+    virtual bool isSwapStation() const override;
+    virtual int getAvailableUnits() const override;
+    virtual int getTotalUnits() const override;
+    virtual int getMapStatusCode() const override;
+    virtual string getMapStatusSummary() const override;
 
     friend ostream& operator<<(ostream& os, const SwapStation& sw);
 };

@@ -9,14 +9,22 @@
 using namespace std;
 
 // =====================================================================
+// HAM TIEN ICH DINH DANG DUNG CHUNG CHO CAC MODULE UI
+// =====================================================================
+
+namespace UIHelpers {
+    string formatMoney(float amount);
+    string formatTime(long long ts);
+    float drawPortStatusBadge(float x, float y, PortStatus st);
+    Color portStatusColor(PortStatus st);
+}
+
+// =====================================================================
 // ENUM TRANG THAI MAN HINH GIAO DIEN (APP STATE)
 // =====================================================================
 
-/**
- * @brief Enum quan ly cac trang thai man hinh trong ung dung (State Pattern)
- */
 enum AppState {
-    STATE_LOGIN,                // Man hinh Dang nhap
+    STATE_LOGIN = 0,            // Man hinh Dang nhap
     STATE_ADMIN_DASHBOARD,      // Man hinh Tong quan (Dashboard) cho Admin
     STATE_ADMIN_STATIONS,       // Man hinh Quan ly tram sac & tu doi pin cho Admin
     STATE_ADMIN_MAP,            // Man hinh Ban do tram sac VinFast & Chi duong cho Admin
@@ -24,21 +32,40 @@ enum AppState {
     STATE_ADMIN_INVOICES,       // Man hinh Quan ly hoa don toan he thong cho Admin
     STATE_CUSTOMER_MENU,        // Man hinh Menu chinh cho Khach hang
     STATE_CUSTOMER_CHARGING,    // Man hinh Dang thuc hien sac xe cho Khach hang
-    STATE_CUSTOMER_RECEIPT      // Man hinh Bien lai hoa don sau khi dung sac / doi pin
+    STATE_CUSTOMER_RECEIPT,     // Man hinh Bien lai hoa don sau khi dung sac / doi pin
+    STATE_COUNT                 // Tong so trang thai man hinh
 };
 
 // =====================================================================
-// LOP QUAN LY GIAO DIEN NGUOI DUNG (APP UI)
+// OOP5 & OOP6: LOP CO SO TRUU TUONG CHO MOI MAN HINH (STATE / STRATEGY)
+// - Loai bo switch(currentState) va chuoi if-else phim tat khong lo
+// - Moi man hinh dong goi logic ve, phim tat, va thanh huong dan rieng
+// =====================================================================
+
+class IScreen {
+public:
+    virtual ~IScreen() = default;
+    virtual void draw() = 0;
+    virtual void handleShortcuts() {}
+    virtual string getHelpText() const = 0;
+    virtual bool usesMapKeyboard() const { return false; }
+};
+
+// =====================================================================
+// LOP DIEU PHOI GIAO DIEN NGUOI DUNG (APP UI)
+// Tach cai dat thanh 4 module: UI.cpp, UIAdmin.cpp, UICustomer.cpp, UIMap.cpp
 // =====================================================================
 
 class AppUI {
 private:
+    struct Screens; // Cac lop man hinh ke thua IScreen (dinh nghia trong UI.cpp)
+
     UserManager& um;
     StationManager& sm;
     SessionManager& sem;
 
     AppState currentState;      // Trang thai man hinh hien tai
-    Font uiFont;                // Phong chu he thong Segoe UI giup chu to ro, min mang
+    IScreen* screens[STATE_COUNT]; // Bang con tro da hinh toi tung man hinh (OOP6)
     Texture2D loginBgTexture;   // Anh nen toa nha truong Bach Khoa cho man hinh dang nhap
     UI::ToastManager toast;     // Thong bao toast tu bien mat sau vai giay
 
@@ -49,8 +76,6 @@ private:
     // --- Trang thai Man hinh Dang nhap ---
     char loginUsername[64];
     char loginPassword[64];
-    bool loginUsernameActive;
-    bool loginPasswordActive;
     bool showLoginPassword;     // Bat/tat hien thi mat khau o DrawLogin
     bool loginError;
     string loginErrorMsg;
@@ -65,31 +90,23 @@ private:
     float scrollCustomerStations;
     float scrollCustomerInvoices;
 
-    // --- Trang thai Sidebar Admin ---
-    int adminMenuSelected;
-
-    // --- Trang thai Sap xep hien tai (hien thi mui ten chieu sap xep) ---
+    // --- Trang thai Sap xep hien tai ---
     int customerBalanceSortState;   // 0: chua sap xep, 1: tang dan, -1: giam dan
 
-    // --- Trang thai Form Them Tram sac (Admin) ---
+    // --- Trang thai Form Them / Sua Tram sac (Admin) ---
     char newStationName[128];
     char newStationAddress[128];
-    bool activeStationName;
-    bool activeStationAddress;
     string stationStatusMsg;
     bool showAddStationForm;
     string errStationName;
     string errStationAddress;
 
-    // --- Trang thai Form Sua Tram sac (Admin - updateStation) ---
     bool showEditStationForm;
     string editStationId;
     char editStationName[128];
     char editStationAddress[128];
-    bool activeEditStationName;
-    bool activeEditStationAddress;
 
-    // --- Trang thai Form Them/Sua Tu Doi Pin (SwapStation - Admin) ---
+    // --- Trang thai Form Them / Sua Tu Doi Pin (Admin) ---
     bool showAddSwapForm;
     bool showEditSwapForm;
     string editSwapStationId;
@@ -97,33 +114,27 @@ private:
     char swapStationAddress[128];
     char swapStationSlots[32];
     char swapStationFee[32];
-    int activeSwapField;
     string errSwapName;
     string errSwapAddress;
     string errSwapSlots;
     string errSwapFee;
 
-    // --- Trang thai Form Them Cong sac vao Tram (Admin) ---
+    // --- Trang thai Form Them / Sua Cong sac (Admin) ---
     string targetStationIdForPort;
     int selectedPortType;       // 0: AC Standard, 1: DC Fast, 2: Supercharge
     char newPortPower[32];
     char newPortPrice[32];
-    bool activePortPower;
-    bool activePortPrice;
     bool showAddPortForm;
     string errPortPower;
     string errPortPrice;
 
-    // --- Trang thai Form Sua Don gia Cong sac (Admin - updatePortPrice) ---
     bool showEditPortPriceForm;
     string editPortStationId;
     string editPortId;
     char editPortPriceBuf[32];
-    bool activeEditPortPrice;
 
     // --- Trang thai Quan ly & Them/Sua Khach hang (Admin) ---
     char customerSearch[128];
-    bool activeCustomerSearch;
     bool showAddCustomerForm;
     char newCustUsername[64];
     char newCustPassword[64];
@@ -134,7 +145,6 @@ private:
     char newCustBattery[32];
     char newCustBalance[32];
     int newCustVehicleType;     // 0: O to dien, 1: Xe may dien
-    int activeCustField;
     string customerStatusMsg;
     string errCustUsername;
     string errCustPassword;
@@ -142,7 +152,6 @@ private:
     string errCustBattery;
     string errCustBalance;
 
-    // --- Form Sua Khach hang (Admin CRUD) ---
     bool showEditCustomerForm;
     string editCustId;
     char editCustName[64];
@@ -153,21 +162,16 @@ private:
     char editCustBatPct[32];
     char editCustPassword[64];
     int editCustVehicleType;    // 0: O to dien, 1: Xe may dien
-    int activeEditCustField;
 
-    // --- Trang thai Tim kiem/Loc Hoa don (Admin) ---
+    // --- Trang thai Tim kiem/Loc Hoa don & Nap tien (Admin) ---
     char invoiceSearch[128];
-    bool activeInvoiceSearch;
-
-    // --- Trang thai Admin Nap Tien cho Khach hang ---
     bool showTopupModal;
     string topupTargetCustomerId;
     char adminTopupAmount[32];
-    bool activeAdminTopup;
     string adminTopupMsg;
 
     // --- Trang thai Giao dien Khach hang ---
-    int customerTab;            // 0: Tra cuu & Sac/Doi pin, 1: Lich su hoa don, 2: Tai khoan & Xe cua toi
+    int customerTab;            // 0: Sac/Doi pin, 1: Lich su hoa don, 2: Tai khoan, 3: Ban do
     string customerErrorMsg;
     string customerSuccessMsg;
 
@@ -181,14 +185,13 @@ private:
     int custProfileVehicleType; // 0: O to dien, 1: Xe may dien
     char custOldPassword[64];
     char custNewPassword[64];
-    int activeCustProfileField;
     string errProfileName;
     string errProfileBattery;
     string errProfileBatPct;
     string errOldPass;
     string errNewPass;
 
-    // --- Du lieu Bien lai Hoa don (Receipt) sau khi dung sac / doi pin ---
+    // --- Du lieu Bien lai Hoa don (Receipt) ---
     string receiptInvoiceId;
     string receiptStationName;
     string receiptPortId;
@@ -198,15 +201,40 @@ private:
     float receiptFinalBatPct;
     string receiptStopReason;
 
-    // --- Trang thai Ban do, Chi duong (OSRM) & Dong bo API VinFast ---
+    // --- Trang thai Ban do, Chi duong (OSRM) & Bo dem Cache O(1) ---
     struct CachedTile {
         string key;
         Texture2D tex;
         unsigned int lastUsedFrame;
     };
+    struct MapStationEntry {
+        string id;
+        string name;
+        string address;
+        double lat;
+        double lon;
+        double distKm;
+        bool isSwap;
+        int availCount;
+        int totalCount;
+        string statusSummary;
+        Color pinColor;
+    };
+
     MyVector<CachedTile> tileCache;
     MyHashMap<size_t> tileCacheIndex;
     unsigned int mapFrameCounter;
+
+    // Dirty-Flag Memoization Cache: tranh chay MergeSort O(n log n) 60 lan/giay tren Map
+    MyVector<MapStationEntry> cachedMapEntries;
+    bool mapEntriesCacheReady;
+    unsigned int cachedMapStationVersion;
+    double cachedMapUserLat;
+    double cachedMapUserLon;
+    unsigned int cachedMapEntriesSeq;
+    MyVector<int> cachedMapFilteredIdx;
+    string cachedMapSearchKey;
+    unsigned int cachedMapFilterSeq;
 
     double mapCenterLat;
     double mapCenterLon;
@@ -221,9 +249,7 @@ private:
     string activeRouteStationId;
     char mapSearch[128];
     float scrollMapList;
-
     bool showApiSyncPanel;
-    int selectedSyncRegion;     // 0: Da Nang, 1: Quanh vi tri toi, 2: Ha Noi, 3: TP.HCM
 
     // --- Hop thoai xac nhan thao tac nguy hiem (Xoa / Dang xuat) ---
     enum ConfirmAction {
@@ -264,6 +290,8 @@ private:
     void DrawCustomerReceipt();
 
     void DrawStationMapPanel(Rectangle area, bool isAdmin);
+    void ensureMapEntriesCache();
+    void ensureMapFilterCache(const string& kw);
     void PollMapAsyncEvents();
     void SelectMapStation(const string& stationId, bool isSwap, bool centerOnMap);
     void FocusNearestStation(bool requireAvailable);

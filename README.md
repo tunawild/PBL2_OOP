@@ -101,29 +101,28 @@ Toàn bộ giao diện hoạt động **100% bằng bàn phím** (vô hiệu hó
 
 ## 4. Cấu trúc dữ liệu & Thuật toán sử dụng (CTDL & GT)
 
-Toàn bộ cấu trúc dữ liệu và thuật toán cốt lõi đều được **tự cài đặt từ đầu (from scratch)** bằng C++ Template trong `EVC_System/Header Files/Models.h` và tích hợp trực tiếp vào `Managers.cpp`, `UIComponents.cpp`, `UI.cpp` để tối ưu hiệu năng khi ứng dụng chạy ở tốc độ **60 FPS**.
+Toàn bộ cấu trúc dữ liệu và thuật toán cốt lõi đều được **tự cài đặt từ đầu (from scratch)** bằng C++ Template trong `EVC_System/core/Models.h` và tích hợp trực tiếp vào `core/Managers.cpp`, `services/Database.cpp`, `ui/UIComponents.cpp`, `ui/UIMap.cpp` để tối giản mã nguồn và giữ tốc độ mượt **60 FPS**.
 
 ### 4.1. Cấu trúc dữ liệu (Data Structures)
 
 | Cấu trúc dữ liệu | Vị trí cài đặt | Cơ chế hoạt động & Ứng dụng thực tế trong dự án | Độ phức tạp |
 | :--- | :--- | :--- | :--- |
-| **1. Mảng động `MyVector<T>`**<br>*(Dynamic Array)* | `Models.h` | - Quản lý vùng nhớ động liên tiếp (`T* data`), tự động **nhân đôi dung lượng (`cap * 2`)** khi đầy.<br>- Hỗ trợ sao chép sâu (*Deep Copy*), truy cập chỉ số `operator[]`, xóa phần tử và duyệt `begin()/end()`.<br>- Lưu trữ toàn bộ danh sách thực thể: `Admin`, `Customer`, `ChargingStation`, `ChargingPort`, `SwapStation`, `ChargingSession`, `Invoice`. | - Truy cập `[]`: `O(1)`<br>- Thêm cuối (`push_back`): `O(1)` *amortized*<br>- Xóa (`erase`): `O(n)` |
-| **2. Bảng băm nối kết `MyHashMap<V>`**<br>*(Hash Table + Singly Linked List)* | `Models.h`,<br>`Managers.h` | - Kết hợp mảng động các *bucket* với **Danh sách liên kết đơn (`HashNode`)** để xử lý đụng độ theo phương pháp **Separate Chaining**.<br>- Tự động băm lại (**Rehash** nhân đôi số bucket) khi hệ số tải (*load factor*) `> 0.75`.<br>- **Hệ thống Đa chỉ mục (Multi-Index)**:<br>  + `customerIdIndex`, `stationIdIndex`, `swapIdIndex`, `sessionIdIndex`: Tra cứu theo mã ID.<br>  + `customerUserIndex`, `adminUserIndex`: Xác thực đăng nhập `login()` và kiểm tra trùng tài khoản `usernameExists()` trong `O(1)`.<br>  + `activeCustIndex`: Tìm phiên sạc đang diễn ra của khách (`getActiveSession`) trong `O(1)`.<br>  + `stationKWhMap`: Cộng dồn sẵn điện năng từng trạm (`getStationTotalKWh`) trong `O(1)`. | - Tra cứu (`get`): `O(1)` trung bình<br>- Thêm/Cập nhật (`put`): `O(1)` trung bình<br>- Xóa (`remove`): `O(1)` trung bình |
-| **3. Hàng đợi vòng `MyQueue<T>`**<br>*(Circular Queue / Ring Buffer)* | `Models.h`,<br>`UIComponents.h` | - Cài đặt hàng đợi **FIFO (First-In, First-Out)** bằng mảng vòng với 2 con trỏ chỉ số `headIdx` và `tailIdx` dịch chuyển theo phép chia lấy dư `(idx + 1) % cap`, tự động mở rộng khi đầy.<br>- **Ứng dụng**: Quản lý hàng đợi thông báo `ToastManager` (`MyQueue<ToastItem>`) giúp hiển thị tuần tự nhiều thông báo hệ thống mà không làm mất thông báo trước đó. | - Thêm vào cuối (`enqueue`): `O(1)`<br>- Lấy ra đầu (`dequeue`): `O(1)`<br>- Xem phần tử đầu (`front`): `O(1)` |
-| **4. Bộ nhớ đệm trạng thái**<br>*(Dirty-Flag Memoization Cache)* | `Managers.h`,<br>`Managers.cpp` | - Lưu trữ sẵn danh sách hóa đơn đã sắp xếp (`cachedDisplayInvoices`) kèm cờ trạng thái `displayCacheDirty` và biến cộng dồn `cachedTotalRevenue`, `cachedTotalEnergy`.<br>- Chỉ thực hiện sắp xếp lại khi có hóa đơn mới hoặc khi Admin đổi chế độ sắp xếp; các frame vẽ giao diện tiếp theo (60 FPS) đọc trực tiếp từ cache. | - Truy xuất mỗi frame: `O(1)` |
+| **1. Mảng động `MyVector<T>`**<br>*(Dynamic Array)* | `Models.h` | - Quản lý vùng nhớ động liên tiếp (`T* data`), tự động **nhân đôi dung lượng (`cap * 2`)** khi đầy.<br>- Hỗ trợ sao chép sâu (*Deep Copy*), truy cập `operator[]`, truy cập kiểm tra biên `at()` (ném `std::out_of_range`), xóa phần tử và duyệt `begin()/end()`. | - Truy cập `[]` / `at()`: `O(1)`<br>- Thêm cuối (`push_back`): `O(1)` *amortized*<br>- Xóa (`erase`/`removeAt`): `O(n)` |
+| **2. Bảng băm nối kết `MyHashMap<V>`**<br>*(Hash Table + Singly Linked List)* | `Models.h` | - Kết hợp mảng *bucket* với **Danh sách liên kết đơn (`HashNode`)** xử lý đụng độ (*Separate Chaining*), hàm băm dùng chung `FNV-1a 32-bit`, nạp chồng `operator[]` và tự động **Rehash** khi `load factor > 0.75`.<br>- Ứng dụng trực tiếp cho chỉ mục đăng nhập (`adminUserIndex`, `customerUserIndex`), phiên đang sạc (`activeCustIndex`), lịch sử khách hàng (`customerHistorySet`), tổng kWh trạm (`stationKWhMap`) và bộ đệm ô bản đồ (`tileCacheIndex`). | - Tra cứu / Thêm / Xóa (`get`, `put`, `[]`, `remove`): `O(1)` trung bình |
+| **3. Kho dữ liệu lập chỉ mục `IndexedStore<T, KeyExtractor>`**<br>*(Class Template = `MyVector` + `MyHashMap`)* | `Models.h`,<br>`Managers.h` | - **Kết hợp OOP7 Class Template + CTDL**: đóng gói đồng thời `MyVector<T>` (duyệt tuần tự) và `MyHashMap<size_t>` (tra cứu `O(1)` theo khóa chính), luôn bảo toàn bất biến chỉ mục khi thêm/xóa/sắp xếp.<br>- Tái sử dụng chung cho `adminStore`, `customerStore`, `stationStore`, `swapStore`, `sessionStore` — loại bỏ hoàn toàn vòng lặp fallback `O(n)` và mã sinh mã tự tăng lặp lại. | - `findById` / `contains`: `O(1)`<br>- `add`: `O(1)` *amortized*<br>- `removeById`: `O(n)` (tự đồng bộ index) |
+| **4. Hàng đợi vòng `MyQueue<T>`**<br>*(Circular Queue / Ring Buffer)* | `Models.h`,<br>`UIComponents.h`,<br>`MapService.cpp` | - Hàng đợi **FIFO** dùng mảng vòng với 2 chỉ số `head`/`tail` xoay theo modulo, tự mở rộng khi đầy và kiểm tra rỗng bằng `std::out_of_range`.<br>- **Ứng dụng**: Hàng đợi thông báo `ToastManager` và hàng đợi tải ô bản đồ / tác vụ bất đồng bộ trong `MapService`. | - `enqueue` / `dequeue` / `front`: `O(1)` |
+| **5. Bộ nhớ đệm Dirty-Flag**<br>*(Memoization Cache)* | `Managers.h/.cpp`,<br>`UI.h`, `UIMap.cpp` | - **Hóa đơn (`SessionManager`)**: cache `cachedDisplayInvoices`, `cachedTotalRevenue`, `cachedTotalEnergy`.<br>- **Bản đồ (`AppUI` + `StationManager::getVersion()`)**: cache danh sách trạm đã sắp xếp theo khoảng cách Haversine (`cachedMapEntries`) và danh sách đã lọc (`cachedMapFilteredIdx`), chỉ chạy lại `MergeSort` / lọc khi dữ liệu trạm, vị trí hoặc từ khóa thay đổi. | - Truy xuất mỗi frame (60 FPS): `O(1)` |
 
-### 4.2. Thuật toán & Kỹ thuật tối ưu (Algorithms & Optimizations)
+### 4.2. Thuật toán & Kỹ thuật tối ưu (bám sát giáo trình `kienthuc`)
 
-| Thuật toán | Vị trí cài đặt | Cơ chế hoạt động & Ứng dụng thực tế trong dự án | Độ phức tạp |
+| Thuật toán | Giáo trình tương ứng | Cơ chế hoạt động & Ứng dụng thực tế trong dự án | Độ phức tạp |
 | :--- | :--- | :--- | :--- |
-| **1. Sắp xếp nhanh `QuickSort`**<br>(`quickSortAsc` / `quickSortDesc`) | `MyVector<T>` trong `Models.h` | - Phân hoạch **Hoare** với phần tử chốt (*pivot*) ở giữa mảng, dựa trên toán tử `<` và `>` đã nạp chồng của đối tượng.<br>- **Ứng dụng**: Sắp xếp danh sách khách hàng theo số dư ví tăng/giảm (`sortCustomersByBalance`) và sắp xếp hóa đơn theo tổng tiền (`sortInvoicesByAmount`). | - Trung bình: `O(n log n)`<br>- Bộ nhớ ngăn xếp: `O(log n)` |
-| **2. Sắp xếp trộn ổn định `MergeSort`**<br>(`mergeSort` - *Stable Sort*) | `MyVector<T>::sort(comp)` trong `Models.h` | - Chia để trị (*Divide and Conquer*) kết hợp trộn 2 nửa đã sắp xếp, **bảo toàn thứ tự tương đối** của các bản ghi có cùng giá trị khóa.<br>- **Ứng dụng**: Sắp xếp hóa đơn theo thời gian lập (`sortInvoicesByDate`, `getInvoicesByCustomer`) mà không làm xáo trộn thứ tự các hóa đơn cùng giây. | - Mọi trường hợp: `O(n log n)`<br>- Không gian phụ: `O(n)` |
-| **3. Đối sánh chuỗi `Boyer-Moore-Horspool`**<br>(`Algorithm::containsBMH`) | `Models.h`,<br>`UI.cpp` | - Tiền xử lý mẫu tìm kiếm thành **Bảng bước nhảy ký tự xấu 256 phần tử (Bad-Character Shift Table)** và so khớp từ phải sang trái (không phân biệt hoa/thường), cho phép nhảy cóc qua nhiều ký tự không khớp thay vì quét từng vị trí như tìm kiếm vét cạn.<br>- **Ứng dụng**: Tìm kiếm tức thời khách hàng (tên, SĐT, biển số, mã KH) và lọc hóa đơn trên thanh tìm kiếm Admin. | - Trung bình: `O(n / m)`<br>- Xấu nhất: `O(n * m)`<br>- Không gian bảng: `O(1)` (256 byte) |
-| **4. Hàm băm chuỗi `FNV-1a 32-bit`** | `MyHashMap<V>::hashFunc` trong `Models.h` | - Băm chuỗi ký tự (`id`, `username`, `stationId`, `sessionId`) bằng phép XOR và nhân với hằng số nguyên tố FNV-32 (`2166136261u` và `16777619u`), giúp phân bố khóa đồng đều vào các bucket. | - Thời gian: `O(L)` với `L` là độ dài chuỗi khóa |
-| **5. Tìm kiếm nhị phân `Binary Search`** | `MyVector<T>::binarySearch` trong `Models.h` | - Chia đôi khoảng tìm kiếm `[left, right]` trên mảng đã được sắp xếp tăng dần theo khóa.<br>- Hỗ trợ tra cứu nhanh bản ghi theo khóa thứ tự (như timestamp hoặc mã tăng dần). | - Thời gian: `O(log n)`<br>- Không gian: `O(1)` |
-| **6. Cắt tỉa vùng nhìn `Viewport Culling`** | `UI::Table::Begin` trong `UIComponents.cpp`, `UI.cpp` | - Tính trực tiếp chỉ số dòng đầu và dòng cuối nằm trong khung cuộn: `firstRow = floor((scroll - rowH) / rowH)` và `lastRow = ceil((scroll + viewH) / rowH)`.<br>- Chỉ vẽ đúng `k` dòng đang hiển thị trên màn hình thay vì duyệt toàn bộ `n` dòng của bảng ở mỗi frame. | - Thời gian vẽ mỗi frame: `O(k)` với `k << n` |
-| **7. Mô phỏng sạc & Kẹp biên kép**<br>*(Dual-Constraint Clamping)* | `Managers.cpp` (`endSession`), `UI.cpp` (`DrawCustomerCharging`) | - Tính điện năng nạp theo thời gian thực (`giờ mô phỏng = giây thực * 60 / 3600`).<br>- Kiểm soát và tự ngắt theo **2 ngưỡng ràng buộc đồng thời**: dung lượng pin còn thiếu (`maxNeededKWh`) và số dư ví khả dụng (`balance / pricePerKWh`). | - Thời gian mỗi frame: `O(1)` |
-| **8. Định vị địa lý `Haversine` & Chiếu bản đồ `Web Mercator (EPSG:3857)`** | `MapService.cpp`, `UI.cpp` | - Tính khoảng cách cầu chính xác (`haversineKm`) giữa vị trí hiện tại và từng trạm để sắp xếp trạm gần nhất (`MergeSort`) và khử trùng lặp khi đồng bộ API.<br>- Chuyển đổi 2 chiều tọa độ GPS `(lat, lon)` <-> tọa độ pixel bản đồ (Slippy Map Tiles) và gọi **OSRM API** vẽ đường bộ thực tế không chặn luồng 60 FPS (đa luồng `Worker Threads` + `MyQueue` + LRU `TileCache`). | - Chiếu tọa độ / Haversine: `O(1)`<br>- Tra cứu Tile Cache: `O(1)` |
+| **1. `MergeSort` kết hợp `InsertionSort`**<br>(`MyVector::sort`, `sortAscending`, `sortDescending` trong `Models.h`) | `Lectures 1-2`<br>*(Insertion Sort & Merge Sort)* | - Thống nhất **1 bộ sắp xếp ổn định (Stable Sort) duy nhất**: dùng **MergeSort** chia để trị cho mảng lớn và tự chuyển sang **InsertionSort** (không cấp phát mảng phụ) cho đoạn nhỏ `≤ 16` phần tử.<br>- **Ứng dụng**: Sắp xếp khách hàng theo số dư ví, sắp xếp hóa đơn theo tiền/thời gian và sắp xếp trạm bản đồ theo khoảng cách Haversine. | - Mọi trường hợp: `O(n log n)`<br>- Mảng nhỏ (`≤ 16`): không tốn bộ nhớ phụ |
+| **2. Bảng băm `FNV-1a` & `Separate Chaining`**<br>(`MyHashMap<V>`, `IndexedStore<T>` trong `Models.h`) | `Lecture 13`<br>*(Hash Tables)* | - Hàm băm `fnv1aHash` + nối kết danh sách đơn + tự động Rehash khi `load factor > 0.75`.<br>- **Ứng dụng**: Đăng nhập, tra cứu ID trạm/khách/phiên, kiểm tra trùng username & lịch sử khách hàng trong `O(1)`. | - Tra cứu / Thêm / Xóa: `O(1)` trung bình |
+| **3. Bộ đệm trực tuyến `LRU Cache`**<br>(`tileCache` trong `UIMap.cpp`) | `Lecture 6`<br>*(Online Algorithms)* | - Quản lý tối đa 256 ô bản đồ trên GPU: khi đầy tự động loại bỏ ô ít được truy cập gần đây nhất (*Least Recently Used*) và giải phóng texture an toàn. | - Tra cứu ô bản đồ: `O(1)` qua `tileCacheIndex` |
+| **4. Tham lam chọn trạm gần nhất `Greedy`**<br>(`FocusNearestStation` trong `UIMap.cpp`) | `Lectures 20-21`<br>*(Greedy Algorithms)* | - Chọn ngay trạm sạc trống đầu tiên trên danh sách đã sắp xếp tăng dần theo khoảng cách Haversine (`O(k)`), sau đó vẽ lộ trình đường bộ thực tế bằng **OSRM Routing API**. | - Chọn trạm: `O(k)` (`k ≤ n`) |
+| **5. Tìm kiếm chuỗi tiếng Việt chuẩn hóa**<br>(`Algorithm::containsText` trong `Models.h`) | *(Xử lý chuỗi chuẩn)* | - Chuẩn hóa tiếng Việt có dấu về chữ thường không dấu (`normalizeVietnamese`) rồi tìm chuỗi con chuẩn — gọn nhẹ cho tìm kiếm khách hàng, hóa đơn, trạm sạc và đối khớp địa danh Đà Nẵng. | - `O(n + m)` thực tế trên chuỗi ngắn |
+| **6. Cắt tỉa vùng nhìn `Viewport Culling` & Kẹp biên kép** | `UIComponents.cpp`, `Managers.cpp`, `UICustomer.cpp` | - Chỉ vẽ đúng `k` dòng/thẻ đang nằm trong khung cuộn (`O(k)` với `k << n`).<br>- Mô phỏng sạc kẹp đồng thời theo 2 ngưỡng: dung lượng pin còn thiếu và số dư ví (`O(1)`/frame). | - `O(k)` vẽ bảng / `O(1)` sạc |
 
 ---
 
@@ -140,14 +139,26 @@ classDiagram
     StationBase <|-- SwapStation
     StationBase *-- ElectricMeter : đồng hồ điện
     ChargingStation *-- ChargingPort : danh sách cổng
+    IScreen <|-- LoginScreen
+    IScreen <|-- AdminScreenBase
+    AdminScreenBase <|-- AdminScreens
+    IScreen <|-- CustomerScreens
 ```
 
-- **Đóng gói & Trừu tượng (`Encapsulation` & `Abstraction`)**: Các lớp cơ sở trừu tượng `User`, `Vehicle`, `StationBase` định nghĩa giao diện chung qua phương thức thuần ảo (`pure virtual`).
-- **Kế thừa & Đa hình (`Inheritance` & `Polymorphism`)**:
-  - `Admin` và `Customer` kế thừa từ `User`.
-  - `ElectricCar` và `ElectricMotorbike` kế thừa từ `Vehicle` (`Customer` quản lý đa hình qua con trỏ `Vehicle*` kèm `clone()`).
-  - `ChargingStation` và `SwapStation` kế thừa từ `StationBase`.
-- **Nạp chồng toán tử (`Operator Overloading`)**: Nạp chồng `==`, `<`, `>`, `<<` trên `Customer`, `StationBase`, `Invoice` để phục vụ trực tiếp cho các thuật toán tìm kiếm và sắp xếp `QuickSort`.
+- **Đóng gói & RAII (`OOP3`)**:
+  - Các lớp dữ liệu đóng gói thuộc tính `private`/`protected`, cung cấp giao diện truy cập rõ ràng.
+  - Quản lý tài nguyên tự động bằng **RAII & Destructor**: `OdbcStmt` (tự giải phóng `SQLHSTMT`), `OdbcTransaction` (tự động `ROLLBACK` khi có ngoại lệ nếu chưa `commit()`), `AppUI::~AppUI()` (tự hủy mảng màn hình `IScreen*`, texture và font).
+- **Nạp chồng toán tử (`OOP4`)**: Nạp chồng `==`, `<`, `>`, `<<` trên `Customer`, `StationBase`, `ChargingPort`, `Invoice` và `operator[]` trên `MyVector<T>`, `MyHashMap<V>`.
+- **Kế thừa & Đa hình (`OOP5` & `OOP6`)**:
+  - `Admin` / `Customer` kế thừa `User`; `ElectricCar` / `ElectricMotorbike` kế thừa `Vehicle` (quản lý đa hình qua `Vehicle*` kèm `clone()`).
+  - `ChargingStation` / `SwapStation` kế thừa `StationBase` với các phương thức ảo dùng chung cho cả nghiệp vụ và Bản đồ (`getAvailableUnits()`, `getTotalUnits()`, `getMapStatusCode()`, `getMapStatusSummary()`).
+  - Phân cấp màn hình đa hình **`IScreen`** (`IScreen` → `AdminScreenBase` → 5 màn hình Admin; `LoginScreen`; 3 màn hình Customer) thay thế hoàn toàn `switch(currentState)` và điều phối phím tắt + thanh hướng dẫn động theo đa hình.
+- **Lập trình tổng quát (`OOP7 Templates`)**:
+  - **Class Template**: `MyVector<T>`, `MyHashMap<V>`, `MyQueue<T>`, `IndexedStore<T, KeyExtractor>`.
+  - **Function Template**: `MyVector::sort<Compare>`, `MyVector::mergeSort`, `MyVector::insertionSort`, `Algorithm::generateNextId`, cùng `queryRows`, `execBatch`, `runDbAction` trong `Database.cpp`.
+- **Xử lý ngoại lệ (`OOP8 Exception Handling`)**:
+  - `MyVector::at()` và `MyQueue::front()` ném `std::out_of_range` khi vượt biên/rỗng.
+  - `Database.cpp` định nghĩa `DbException : public std::runtime_error`, tách biệt hoàn toàn logic truy vấn SQL với nhánh xử lý lỗi tập trung tại `runDbAction` kết hợp stack unwinding của RAII.
 
 ---
 
@@ -158,26 +169,20 @@ PBL2/
 ├── main.cpp                        # Điểm vào chương trình, khởi tạo cửa sổ & vòng lặp chính
 ├── build.bat                       # Script biên dịch và chạy nhanh trên Windows
 ├── EVC_System/
-│   ├── Header Files/
-│   │   ├── Models.h                # CTDL MyVector<T>, MyHashMap<V>, thuật toán Sort/Search & các lớp OOP
-│   │   ├── Managers.h              # Các lớp quản lý nghiệp vụ (kèm Hash Index O(1)) & đọc/ghi CSV
-│   │   ├── Theme.h                 # Hệ thống màu sắc, cỡ chữ, co giãn tỷ lệ màn hình
-│   │   ├── UIComponents.h          # Các thành phần UI tái sử dụng (Button, TextBox, Table, Toast...)
-│   │   └── UI.h                    # Lớp AppUI điều phối toàn bộ các màn hình
-│   └── Source Files/
-│       ├── Models.cpp              # Cài đặt phương thức cho các lớp dữ liệu
-│       ├── Managers.cpp            # Cài đặt xử lý nghiệp vụ, sạc/đổi pin và lưu trữ CSV
-│       ├── Theme.cpp               # Nạp font tiếng Việt (Segoe UI) và vẽ thẻ/bo góc
-│       ├── UIComponents.cpp        # Cài đặt các widget giao diện
-│       └── UI.cpp                  # Cài đặt chi tiết từng màn hình Đăng nhập, Admin, Khách hàng
-├── Data/                           # Cơ sở dữ liệu văn bản (ngăn cách bằng dấu '|')
-│   ├── admins.csv
-│   ├── customers.csv
-│   ├── stations.csv
-│   ├── ports.csv
-│   ├── swap_stations.csv
-│   ├── sessions.csv
-│   └── invoices.csv
+│   ├── core/                       # Tầng Lõi: CTDL, Thuật toán, OOP Models & Quản lý nghiệp vụ
+│   │   ├── Models.h / Models.cpp   # MyVector, MyHashMap, MyQueue, IndexedStore, MergeSort/InsertionSort & OOP Models
+│   │   └── Managers.h / Managers.cpp # UserManager, StationManager, SessionManager (chỉ mục O(1), bảng địa danh Đà Nẵng)
+│   ├── services/                   # Tầng Dịch vụ: Lưu trữ SQL Server & Bản đồ API ngoài
+│   │   ├── Database.h / Database.cpp # Kết nối SQL Server ODBC với RAII (OdbcStmt/OdbcTransaction), Template & DbException
+│   │   └── MapService.h / MapService.cpp # Tải Tile đa luồng, định vị IP, API VinFast (OSM) & chỉ đường OSRM
+│   └── ui/                         # Tầng Giao diện (Raylib): Theme, Widget & Các màn hình đa hình IScreen
+│       ├── Theme.h / Theme.cpp     # Bảng màu, font tiếng Việt (Segoe UI), bo góc & tỷ lệ màn hình
+│       ├── UIComponents.h / .cpp   # Widget thuần bàn phím (Button, TextBox, Table, Dialog, Toast) & Focus 2D
+│       ├── UI.h / UI.cpp           # Phân cấp đa hình IScreen, vòng lặp chính, LoginScreen & ConfirmModal
+│       ├── UIAdmin.cpp             # Các màn hình Quản trị viên (Dashboard, Trạm, Khách hàng, Hóa đơn)
+│       ├── UICustomer.cpp          # Các màn hình Khách hàng (Menu, Sạc thời gian thực, Biên lai)
+│       └── UIMap.cpp               # Màn hình Bản đồ tương tác (Dirty-Flag Cache O(1) & StationBase đa hình)
+├── Data/                           # Cấu hình kết nối DB & dữ liệu mẫu
 └── assets/                         # Ảnh nền màn hình đăng nhập (login_bg.png)
 ```
 
@@ -210,9 +215,9 @@ Các file trong thư mục `Data/` sử dụng ký tự **`|`** để phân tác
 | Khi muốn chỉnh sửa... | File cần mở |
 | :--- | :--- |
 | Khởi tạo cửa sổ, FPS, tự động lưu khi thoát | `main.cpp` |
-| Cấu trúc dữ liệu (`MyVector`, `MyHashMap`, `MyQueue`), thuật toán (`QuickSort`, `MergeSort`, `Boyer-Moore-Horspool`, `BinarySearch`) & các lớp OOP | `Models.h`, `Models.cpp` |
-| Logic đăng nhập, thêm/sửa/xóa, sạc điện, đổi pin, đồng bộ trạm API & lưu SQL Server | `Managers.h`, `Managers.cpp`, `Database.h`, `Database.cpp` |
-| API bản đồ, tải Tile, định vị IP, đồng bộ trạm VinFast (OSM) & chỉ đường OSRM | `MapService.h`, `MapService.cpp` |
-| Bảng màu, cỡ chữ, tỷ lệ co giãn màn hình | `Theme.h`, `Theme.cpp` |
-| Nút bấm, ô nhập liệu, bảng dữ liệu, hộp thoại, thông báo Toast | `UIComponents.h`, `UIComponents.cpp` |
-| Giao diện các màn hình Đăng nhập, Admin, Khách hàng | `UI.h`, `UI.cpp` |
+| Cấu trúc dữ liệu (`MyVector`, `MyHashMap`, `MyQueue`, `IndexedStore`), thuật toán (`MergeSort` + `InsertionSort`, chuẩn hóa tìm kiếm tiếng Việt) & các lớp OOP | `EVC_System/core/Models.h`, `Models.cpp` |
+| Logic đăng nhập, thêm/sửa/xóa, sạc điện, đổi pin, đồng bộ trạm API | `EVC_System/core/Managers.h`, `Managers.cpp` |
+| Kết nối SQL Server ODBC (RAII, Template, Exception) | `EVC_System/services/Database.h`, `Database.cpp` |
+| API bản đồ, tải Tile, định vị IP, đồng bộ trạm VinFast (OSM) & chỉ đường OSRM | `EVC_System/services/MapService.h`, `MapService.cpp` |
+| Bảng màu, cỡ chữ, nút bấm, ô nhập, bảng, hộp thoại, thông báo Toast | `EVC_System/ui/Theme.*`, `UIComponents.*` |
+| Giao diện các màn hình Đăng nhập, Admin, Khách hàng & Bản đồ (`IScreen`) | `EVC_System/ui/UI.h`, `UI.cpp`, `UIAdmin.cpp`, `UICustomer.cpp`, `UIMap.cpp` |

@@ -792,7 +792,7 @@ void MapService::requestVinFastStationsAsync(SyncRegion region, double refLat, d
 
                 string addr = cleanAddress(disp, name);
                 string finalName = name.empty() ? "Trạm sạc VinFast" : name;
-                if (!Algorithm::containsBMH(finalName, "tram")) {
+                if (!Algorithm::containsText(finalName, "tram")) {
                     size_t comma1 = addr.find(',');
                     string shortLoc = (comma1 != string::npos) ? addr.substr(0, comma1) : addr;
                     if (comma1 != string::npos && shortLoc.size() <= 8) {
