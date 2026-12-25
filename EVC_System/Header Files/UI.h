@@ -57,7 +57,7 @@ private:
     string errLoginUser;
     string errLoginPass;
 
-    // --- Trang thai Cuon Chuot (Mouse Wheel Scroll Offsets) ---
+    // --- Trang thai Cuon Danh Sach (Keyboard Scroll Offsets) ---
     float scrollAdminDashboard;
     float scrollAdminStations;
     float scrollAdminCustomers;
@@ -211,10 +211,6 @@ private:
     double mapCenterLat;
     double mapCenterLon;
     int mapZoom;
-    bool mapDragging;
-    Vector2 mapDragStartMouse;
-    double mapDragStartWorldX;
-    double mapDragStartWorldY;
     bool mapPickLocationMode;
     bool mapAutoLocated;
 

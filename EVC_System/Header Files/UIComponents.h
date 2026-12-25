@@ -31,13 +31,20 @@ namespace UI {
     void BeginFrame();
     void EndFrame();
 
-    // --- Quan ly dau vao ---
+    // --- Quan ly dau vao (100% ban phim - khong dung chuot) ---
     void SetInputEnabled(bool enabled);
     bool InputEnabled();
+    void SetArrowNavEnabled(bool enabled);
     void BeginClip(Rectangle r);
     void EndClip();
     bool MouseIn(Rectangle r);
     bool Clicked(Rectangle r);
+    bool IsItemFocused(Rectangle r, const string& tag = "");
+    bool IsAnyTextBoxFocused();
+    void ResetFocus();
+    void ConsumeActivation();
+    float HelpBarHeight();
+    void DrawHelpBar(const string& text);
 
     // --- Thanh phan co ban ---
     bool Button(Rectangle r, const string& label, ButtonStyle style = BTN_PRIMARY,

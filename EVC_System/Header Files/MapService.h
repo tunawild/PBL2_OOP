@@ -51,6 +51,7 @@ struct TilePayload {
     int x;
     int y;
     string key;
+    string diskPath;
     vector<unsigned char> pngBytes;
     bool success;
 
@@ -102,4 +103,6 @@ public:
     static void markTileEvicted(const string& key);
     static bool pollLoadedTile(TilePayload& outTile);
     static void resetTileRequests();
+    static string getLastTileError();
+    static void reportTileDecodeError(const string& err);
 };

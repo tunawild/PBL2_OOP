@@ -66,13 +66,47 @@ namespace {
 
     mutex g_sessionMutex;
     HINTERNET g_sharedSession = nullptr;
+    HINTERNET g_directSession = nullptr;
+    atomic<bool> g_preferDirectSession(false);
 
-    HINTERNET getOrCreateSession() {
+    mutex g_errMutex;
+    string g_lastTileError = "";
+
+    void setLastTileErr(const string& err) {
+        lock_guard<mutex> lk(g_errMutex);
+        g_lastTileError = err;
+    }
+
+    void configureSessionOptions(HINTERNET hSess) {
+        if (!hSess) return;
+        DWORD maxConns = 12;
+        WinHttpSetOption(hSess, WINHTTP_OPTION_MAX_CONNS_PER_SERVER, &maxConns, sizeof(maxConns));
+        // Bat TLS 1.2 (va TLS 1.3 neu Windows ho tro) de tranh loi bat tay HTTPS tren Windows 10 cu
+        DWORD tls12And13 = WINHTTP_FLAG_SECURE_PROTOCOL_TLS1_2 | 0x00002000;
+        if (!WinHttpSetOption(hSess, WINHTTP_OPTION_SECURE_PROTOCOLS, &tls12And13, sizeof(tls12And13))) {
+            DWORD tls12Only = WINHTTP_FLAG_SECURE_PROTOCOL_TLS1_2;
+            WinHttpSetOption(hSess, WINHTTP_OPTION_SECURE_PROTOCOLS, &tls12Only, sizeof(tls12Only));
+        }
+    }
+
+    HINTERNET getOrCreateSession(bool forceDirect = false) {
         lock_guard<mutex> lk(g_sessionMutex);
+        if (forceDirect || g_preferDirectSession.load()) {
+            if (!g_directSession) {
+                g_directSession = WinHttpOpen(
+                    L"Mozilla/5.0 (Windows NT 10.0; Win64; x64) EVC-BachKhoa-PBL2/1.0",
+                    WINHTTP_ACCESS_TYPE_NO_PROXY,
+                    WINHTTP_NO_PROXY_NAME,
+                    WINHTTP_NO_PROXY_BYPASS,
+                    0
+                );
+                configureSessionOptions(g_directSession);
+            }
+            return g_directSession;
+        }
         if (!g_sharedSession) {
-            // Uu tien WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY (tu nhan Proxy / VPN he thong Windows 10/11)
             g_sharedSession = WinHttpOpen(
-                L"EVC-BachKhoa-PBL2/1.0 (https://dut.udn.vn)",
+                L"Mozilla/5.0 (Windows NT 10.0; Win64; x64) EVC-BachKhoa-PBL2/1.0",
                 WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
                 WINHTTP_NO_PROXY_NAME,
                 WINHTTP_NO_PROXY_BYPASS,
@@ -80,32 +114,14 @@ namespace {
             );
             if (!g_sharedSession) {
                 g_sharedSession = WinHttpOpen(
-                    L"EVC-BachKhoa-PBL2/1.0 (https://dut.udn.vn)",
-                    WINHTTP_ACCESS_TYPE_DEFAULT_PROXY,
-                    WINHTTP_NO_PROXY_NAME,
-                    WINHTTP_NO_PROXY_BYPASS,
-                    0
-                );
-            }
-            if (!g_sharedSession) {
-                g_sharedSession = WinHttpOpen(
-                    L"EVC-BachKhoa-PBL2/1.0 (https://dut.udn.vn)",
+                    L"Mozilla/5.0 (Windows NT 10.0; Win64; x64) EVC-BachKhoa-PBL2/1.0",
                     WINHTTP_ACCESS_TYPE_NO_PROXY,
                     WINHTTP_NO_PROXY_NAME,
                     WINHTTP_NO_PROXY_BYPASS,
                     0
                 );
             }
-            if (g_sharedSession) {
-                DWORD maxConns = 12;
-                WinHttpSetOption(g_sharedSession, WINHTTP_OPTION_MAX_CONNS_PER_SERVER, &maxConns, sizeof(maxConns));
-                // Bat TLS 1.2 (va TLS 1.3 neu Windows ho tro) de tranh loi bat tay HTTPS tren Windows 10 cu
-                DWORD tls12And13 = WINHTTP_FLAG_SECURE_PROTOCOL_TLS1_2 | 0x00002000;
-                if (!WinHttpSetOption(g_sharedSession, WINHTTP_OPTION_SECURE_PROTOCOLS, &tls12And13, sizeof(tls12And13))) {
-                    DWORD tls12Only = WINHTTP_FLAG_SECURE_PROTOCOL_TLS1_2;
-                    WinHttpSetOption(g_sharedSession, WINHTTP_OPTION_SECURE_PROTOCOLS, &tls12Only, sizeof(tls12Only));
-                }
-            }
+            configureSessionOptions(g_sharedSession);
         }
         return g_sharedSession;
     }
@@ -116,18 +132,23 @@ namespace {
             WinHttpCloseHandle(g_sharedSession);
             g_sharedSession = nullptr;
         }
+        if (g_directSession) {
+            WinHttpCloseHandle(g_directSession);
+            g_directSession = nullptr;
+        }
     }
 
-    bool httpGetBytes(const wstring& host, const wstring& path, bool useHttps,
-                      vector<unsigned char>& outData, int timeoutMs = 8000) {
+    bool httpGetBytesWithSession(HINTERNET hSession, const wstring& host, const wstring& path, bool useHttps,
+                                 vector<unsigned char>& outData, int timeoutMs,
+                                 DWORD& outWinErr, DWORD& outHttpStatus) {
         outData.clear();
-
-        HINTERNET hSession = getOrCreateSession();
+        outWinErr = 0;
+        outHttpStatus = 0;
         if (!hSession) return false;
 
         INTERNET_PORT port = useHttps ? INTERNET_DEFAULT_HTTPS_PORT : INTERNET_DEFAULT_HTTP_PORT;
         HINTERNET hConnect = WinHttpConnect(hSession, host.c_str(), port, 0);
-        if (!hConnect) return false;
+        if (!hConnect) { outWinErr = GetLastError(); return false; }
 
         DWORD flags = useHttps ? WINHTTP_FLAG_SECURE : 0;
         HINTERNET hRequest = WinHttpOpenRequest(
@@ -136,6 +157,7 @@ namespace {
             WINHTTP_DEFAULT_ACCEPT_TYPES, flags
         );
         if (!hRequest) {
+            outWinErr = GetLastError();
             WinHttpCloseHandle(hConnect);
             return false;
         }
@@ -144,25 +166,27 @@ namespace {
 
         WinHttpAddRequestHeaders(
             hRequest,
-            L"Accept: */*\r\nAccept-Language: vi,en;q=0.9\r\n",
+            L"Accept: image/png,image/jpeg,*/*\r\nAccept-Language: vi,en;q=0.9\r\n",
             (DWORD)-1,
             WINHTTP_ADDREQ_FLAG_ADD
         );
 
         bool ok = false;
-        if (WinHttpSendRequest(hRequest, WINHTTP_NO_ADDITIONAL_HEADERS, 0,
-                               WINHTTP_NO_REQUEST_DATA, 0, 0, 0) &&
-            WinHttpReceiveResponse(hRequest, nullptr)) {
-            DWORD statusCode = 0;
-            DWORD statusSize = sizeof(statusCode);
+        if (!WinHttpSendRequest(hRequest, WINHTTP_NO_ADDITIONAL_HEADERS, 0,
+                                WINHTTP_NO_REQUEST_DATA, 0, 0, 0)) {
+            outWinErr = GetLastError();
+        } else if (!WinHttpReceiveResponse(hRequest, nullptr)) {
+            outWinErr = GetLastError();
+        } else {
+            DWORD statusSize = sizeof(outHttpStatus);
             WinHttpQueryHeaders(
                 hRequest,
                 WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER,
                 WINHTTP_HEADER_NAME_BY_INDEX,
-                &statusCode, &statusSize, WINHTTP_NO_HEADER_INDEX
+                &outHttpStatus, &statusSize, WINHTTP_NO_HEADER_INDEX
             );
 
-            if (statusCode == 200) {
+            if (outHttpStatus == 200) {
                 DWORD avail = 0;
                 while (WinHttpQueryDataAvailable(hRequest, &avail) && avail > 0) {
                     size_t oldSz = outData.size();
@@ -182,6 +206,34 @@ namespace {
         WinHttpCloseHandle(hRequest);
         WinHttpCloseHandle(hConnect);
         return ok;
+    }
+
+    bool httpGetBytes(const wstring& host, const wstring& path, bool useHttps,
+                      vector<unsigned char>& outData, int timeoutMs = 8000,
+                      string* outErrDesc = nullptr) {
+        DWORD winErr = 0, httpSt = 0;
+        HINTERNET hSess = getOrCreateSession(false);
+        if (httpGetBytesWithSession(hSess, host, path, useHttps, outData, timeoutMs, winErr, httpSt)) {
+            return true;
+        }
+        // Neu phien AUTOMATIC_PROXY bi loi WPAD/Proxy tren Windows (12180/12178/12002/12029), thu ket noi truc tiep NO_PROXY
+        if (!g_preferDirectSession.load() && winErr != 0) {
+            DWORD dErr = 0, dSt = 0;
+            HINTERNET hDirect = getOrCreateSession(true);
+            if (httpGetBytesWithSession(hDirect, host, path, useHttps, outData, timeoutMs, dErr, dSt)) {
+                g_preferDirectSession.store(true);
+                return true;
+            }
+            if (dErr != 0) winErr = dErr;
+            if (dSt != 0) httpSt = dSt;
+        }
+        if (outErrDesc) {
+            char buf[96];
+            if (httpSt != 0) snprintf(buf, sizeof(buf), "HTTP %lu", (unsigned long)httpSt);
+            else snprintf(buf, sizeof(buf), "WinHTTP err=%lu", (unsigned long)winErr);
+            *outErrDesc = buf;
+        }
+        return false;
     }
 
     bool httpGetString(const wstring& host, const wstring& path, bool useHttps,
@@ -428,7 +480,7 @@ namespace {
         return isPng || isJpg;
     }
 
-    bool loadTileFromDiskOrNet(int z, int x, int y, vector<unsigned char>& outImg) {
+    bool loadTileFromDiskOrNet(int z, int x, int y, vector<unsigned char>& outImg, string& outDiskPath) {
         outImg.clear();
         bool pngOnly = g_preferPngTiles.load();
         char fname[128];
@@ -437,6 +489,7 @@ namespace {
         } else {
             snprintf(fname, sizeof(fname), "cache\\tiles_v3\\%d_%d_%d.tile", z, x, y);
         }
+        outDiskPath = fname;
 
         // 1. Kiem tra cache tren o cung truoc (toc do tuc thi + ho tro offline)
         {
@@ -455,51 +508,75 @@ namespace {
             }
         }
 
+        const wchar_t* gHosts[4] = { L"mt0.google.com", L"mt1.google.com", L"mt2.google.com", L"mt3.google.com" };
+        const wchar_t* gHost = gHosts[abs(x + y) % 4];
         char pathBuf[160];
+        string errDesc;
         bool ok = false;
 
         if (pngOnly) {
-            // Che do 100% PNG cho cac ban Raylib khong bat SUPPORT_FILEFORMAT_JPG
-            snprintf(pathBuf, sizeof(pathBuf), "/%d/%d/%d.png", z, x, y);
-            ok = httpGetBytes(L"tile.openstreetmap.org", asciiToWide(pathBuf), true, outImg, 6500);
+            // Che do 100% PNG (cho ban Raylib tat JPG): Uu tien Google Road PNG (4 shard CDN nhanh) -> OSM -> OSM DE -> HTTP
+            snprintf(pathBuf, sizeof(pathBuf), "/vt/lyrs=m&x=%d&y=%d&z=%d&hl=vi", x, y, z);
+            ok = httpGetBytes(gHost, asciiToWide(pathBuf), true, outImg, 4500, &errDesc);
             if (ok && !isPngBytes(outImg)) ok = false;
 
-            // Du phong sang Google Road PNG neu OSM bi gioi han toc do burst
             if (!ok) {
                 outImg.clear();
-                snprintf(pathBuf, sizeof(pathBuf), "/vt/lyrs=m&x=%d&y=%d&z=%d&hl=vi", x, y, z);
-                ok = httpGetBytes(L"mt1.google.com", asciiToWide(pathBuf), true, outImg, 6500);
+                snprintf(pathBuf, sizeof(pathBuf), "/%d/%d/%d.png", z, x, y);
+                ok = httpGetBytes(L"tile.openstreetmap.org", asciiToWide(pathBuf), true, outImg, 4500, &errDesc);
                 if (ok && !isPngBytes(outImg)) ok = false;
-            }
-        } else {
-            // 2. Tai tu Esri World Street Map CDN (nhanh, on dinh, khong bi chan burst, khong can API Key)
-            snprintf(pathBuf, sizeof(pathBuf), "/ArcGIS/rest/services/World_Street_Map/MapServer/tile/%d/%d/%d", z, y, x);
-            ok = httpGetBytes(L"server.arcgisonline.com", asciiToWide(pathBuf), true, outImg, 6000);
-            if (ok && !isValidImageBytes(outImg)) ok = false;
-
-            // 3. Thu lai 1 lan neu mang chao dao, sau do du phong sang OpenStreetMap Standard PNG
-            if (!ok) {
-                this_thread::sleep_for(chrono::milliseconds(120));
-                outImg.clear();
-                ok = httpGetBytes(L"server.arcgisonline.com", asciiToWide(pathBuf), true, outImg, 6000);
-                if (ok && !isValidImageBytes(outImg)) ok = false;
             }
             if (!ok) {
                 outImg.clear();
                 snprintf(pathBuf, sizeof(pathBuf), "/%d/%d/%d.png", z, x, y);
-                ok = httpGetBytes(L"tile.openstreetmap.org", asciiToWide(pathBuf), true, outImg, 6000);
+                ok = httpGetBytes(L"tile.openstreetmap.de", asciiToWide(pathBuf), true, outImg, 4500, &errDesc);
+                if (ok && !isPngBytes(outImg)) ok = false;
+            }
+            if (!ok) {
+                // Du phong HTTP (khong TLS) phong truong hop phan mem diet virus chan HTTPS
+                outImg.clear();
+                snprintf(pathBuf, sizeof(pathBuf), "/vt/lyrs=m&x=%d&y=%d&z=%d&hl=vi", x, y, z);
+                ok = httpGetBytes(gHost, asciiToWide(pathBuf), false, outImg, 4500, &errDesc);
+                if (ok && !isPngBytes(outImg)) ok = false;
+            }
+        } else {
+            // Che do mac dinh: Esri CDN (nhanh, dep) -> du phong Google Road PNG -> OSM PNG -> HTTP PNG
+            snprintf(pathBuf, sizeof(pathBuf), "/ArcGIS/rest/services/World_Street_Map/MapServer/tile/%d/%d/%d", z, y, x);
+            ok = httpGetBytes(L"server.arcgisonline.com", asciiToWide(pathBuf), true, outImg, 4500, &errDesc);
+            if (ok && !isValidImageBytes(outImg)) ok = false;
+
+            if (!ok) {
+                outImg.clear();
+                snprintf(pathBuf, sizeof(pathBuf), "/vt/lyrs=m&x=%d&y=%d&z=%d&hl=vi", x, y, z);
+                ok = httpGetBytes(gHost, asciiToWide(pathBuf), true, outImg, 4500, &errDesc);
+                if (ok && !isPngBytes(outImg)) ok = false;
+            }
+            if (!ok) {
+                outImg.clear();
+                snprintf(pathBuf, sizeof(pathBuf), "/%d/%d/%d.png", z, x, y);
+                ok = httpGetBytes(L"tile.openstreetmap.org", asciiToWide(pathBuf), true, outImg, 4500, &errDesc);
+                if (ok && !isPngBytes(outImg)) ok = false;
+            }
+            if (!ok) {
+                outImg.clear();
+                snprintf(pathBuf, sizeof(pathBuf), "/vt/lyrs=m&x=%d&y=%d&z=%d&hl=vi", x, y, z);
+                ok = httpGetBytes(gHost, asciiToWide(pathBuf), false, outImg, 4500, &errDesc);
                 if (ok && !isPngBytes(outImg)) ok = false;
             }
         }
 
-        // 4. Luu cache xuong o cung neu tai thanh cong (van tra ve true ngay ca khi thu muc chi doc)
+        // Luu cache xuong o cung neu tai thanh cong (van tra ve true ngay ca khi thu muc chi doc)
         if (ok && (pngOnly ? isPngBytes(outImg) : isValidImageBytes(outImg))) {
+            setLastTileErr("");
             ofstream out(fname, ios::binary);
             if (out.is_open()) {
                 out.write((const char*)outImg.data(), (streamsize)outImg.size());
+            } else {
+                outDiskPath.clear();
             }
             return true;
         }
+        setLastTileErr(errDesc.empty() ? "Không thể tải ô bản đồ" : errDesc);
         return false;
     }
 
@@ -527,7 +604,7 @@ namespace {
             payload.x = req.x;
             payload.y = req.y;
             payload.key = req.key;
-            payload.success = loadTileFromDiskOrNet(req.z, req.x, req.y, payload.pngBytes);
+            payload.success = loadTileFromDiskOrNet(req.z, req.x, req.y, payload.pngBytes, payload.diskPath);
 
             {
                 lock_guard<mutex> lk(g_tileMutex);
@@ -951,4 +1028,13 @@ void MapService::resetTileRequests() {
     g_tileReqQueue.clear();
     g_tileRequested.clear();
     g_tileFailCooldown.clear();
+}
+
+string MapService::getLastTileError() {
+    lock_guard<mutex> lk(g_errMutex);
+    return g_lastTileError;
+}
+
+void MapService::reportTileDecodeError(const string& err) {
+    setLastTileErr(err);
 }
