@@ -32,3 +32,9 @@ GHI CHÉP Ý TƯỞNG – HỆ THỐNG QUẢN LÝ TRẠM SẠC XE ĐIỆN (PBL2 
    - Đặt lịch trước cổng sạc.
    - Thống kê doanh thu theo ngày / tháng, biểu đồ.
    - Trạng thái "Lỗi" cho cổng sạc (hiện dữ liệu chưa có).
+
+
+
+
+-mô hình 3 lớp
+-fill dữ liệu vào object
