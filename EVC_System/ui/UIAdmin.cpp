@@ -251,35 +251,24 @@ void AppUI::DrawAdminStations() {
     float barY = S(HEADER_H) + S(18.0f);
 
     float btnW = S(172.0f);
-    float apiBtnW = S(196.0f);
     float btnH = S(42.0f);
     float btnGap = S(10.0f);
     float addStX = startX + contentW - btnW;
     float addSwX = addStX - btnGap - btnW;
-    float apiBtnX = addSwX - btnGap - apiBtnW;
 
     string sysSummary = TextFormat("Đang vận hành: %d Trạm (%d Cổng) • %d Tủ pin",
                                    sm.getTotalStations(), sm.getTotalPorts(), sm.getTotalSwapStations());
-    float maxSumW = apiBtnX - startX - S(14.0f);
+    float maxSumW = addSwX - startX - S(14.0f);
     if (maxSumW > S(80.0f)) {
         Theme::Text(Theme::TextFit(sysSummary, maxSumW, S(15.5f), BOLD),
                     startX, barY + S(11.0f), S(15.5f), TEXT_SECONDARY, BOLD);
     }
 
-    bool isSyncing = MapService::isSyncingStations();
-    if (UI::Button(Rectangle{ apiBtnX, barY, apiBtnW, btnH },
-                   isSyncing ? "Đang đồng bộ API..." : (showApiSyncPanel ? "Đóng đồng bộ API" : "Đồng bộ API VinFast"),
-                   showApiSyncPanel ? UI::BTN_SECONDARY : UI::BTN_SUCCESS, isSyncing, S(15.0f))) {
-        bool next = !showApiSyncPanel;
-        ClearStationForms();
-        showApiSyncPanel = next;
-    }
     if (UI::Button(Rectangle{ addSwX, barY, btnW, btnH },
                    showAddSwapForm ? "Đóng form tủ pin" : "+ Thêm tủ đổi pin",
                    showAddSwapForm ? UI::BTN_SECONDARY : UI::BTN_ACCENT, false, S(15.0f))) {
         bool next = !showAddSwapForm;
         ClearStationForms();
-        showApiSyncPanel = false;
         showAddSwapForm = next;
         memset(swapStationName, 0, sizeof(swapStationName));
         memset(swapStationAddress, 0, sizeof(swapStationAddress));
@@ -293,7 +282,6 @@ void AppUI::DrawAdminStations() {
                    showAddStationForm ? UI::BTN_SECONDARY : UI::BTN_PRIMARY, false, S(15.0f))) {
         bool next = !showAddStationForm;
         ClearStationForms();
-        showApiSyncPanel = false;
         showAddStationForm = next;
         memset(newStationName, 0, sizeof(newStationName));
         memset(newStationAddress, 0, sizeof(newStationAddress));
@@ -302,30 +290,6 @@ void AppUI::DrawAdminStations() {
     }
 
     float curY = barY + btnH + S(14.0f);
-
-    // --- PANEL DONG BO TRAM SAC VINFAST TAI DA NANG TU OPENSTREETMAP API ---
-    if (showApiSyncPanel) {
-        float panelH = S(104.0f);
-        Rectangle pRect = { startX, curY, contentW, panelH };
-        Theme::AccentCard(pRect, SUCCESS, 12.0f);
-
-        Theme::Text("ĐỒNG BỘ TRẠM SẠC VINFAST / V-GREEN TẠI TP. ĐÀ NẴNG (OPENSTREETMAP API)",
-                    startX + S(22.0f), curY + S(16.0f), S(16.5f), SUCCESS, BOLD);
-        Theme::Text("Tự động cập nhật chính xác tọa độ GPS trên bản đồ Đà Nẵng, loại bỏ trạm ngoài khu vực và khởi tạo trụ sạc AC/DC/Supercharge.",
-                    startX + S(22.0f), curY + S(44.0f), S(14.0f), TEXT_SECONDARY, REGULAR);
-
-        float ry = curY + S(52.0f);
-        if (UI::Button(Rectangle{ startX + contentW - S(305.0f), ry, S(190.0f), S(38.0f) },
-                       isSyncing ? "Đang đồng bộ..." : "Đồng bộ Đà Nẵng ngay",
-                       UI::BTN_SUCCESS, isSyncing, S(14.5f))) {
-            MapService::requestVinFastStationsAsync(REGION_DANANG, userLocation.lat, userLocation.lon);
-            toast.Show("Đang đồng bộ danh sách trạm sạc VinFast tại Đà Nẵng...", UI::TOAST_INFO);
-        }
-        if (UI::Button(Rectangle{ startX + contentW - S(105.0f), ry, S(85.0f), S(38.0f) }, "Xem Map", UI::BTN_SECONDARY, false, S(14.5f))) {
-            currentState = STATE_ADMIN_MAP;
-        }
-        curY += panelH + S(14.0f);
-    }
 
     // --- FORM THEM / SUA TRAM SAC DIEN ---
     if (showAddStationForm || showEditStationForm) {

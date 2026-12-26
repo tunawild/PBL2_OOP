@@ -6,44 +6,6 @@
 using namespace std;
 
 // =====================================================================
-// BANG TRA CUU DIA DANH DA NANG TINH (DATA-DRIVEN - THAY 13 NHANH IF)
-// =====================================================================
-namespace {
-    struct DaNangLandmark {
-        const char* key1;
-        const char* key2;       // Tu khoa thu 2 (OR neu requireBoth = false, AND neu true)
-        bool requireBoth;
-        double lat;
-        double lon;
-        double swapLat;         // Neu = 0.0 thi dung chung lat/lon
-        double swapLon;
-    };
-
-    const DaNangLandmark kDaNangLandmarks[] = {
-        { "bach khoa",       "nguyen luong bang", false, 16.075016, 108.152724, 16.074620, 108.153450 },
-        { "cau rong",        "apec",              false, 16.058753, 108.223512, 16.059450, 108.223250 },
-        { "vincom plaza",    "910a ngo quyen",    false, 16.071360, 108.230259, 0.0,       0.0        },
-        { "lotte mart",      nullptr,             false, 16.034935, 108.229229, 0.0,       0.0        },
-        { "nguyen van linh", "da nang",           true,  16.060460, 108.216379, 0.0,       0.0        },
-        { "san bay da nang", nullptr,             false, 16.055420, 108.202380, 0.0,       0.0        },
-        { "my khe",          "bien dong",         false, 16.068351, 108.245934, 0.0,       0.0        },
-        { "helio",           nullptr,             false, 16.036183, 108.224724, 0.0,       0.0        },
-        { "hoa khanh",       nullptr,             false, 16.082950, 108.134621, 0.0,       0.0        },
-        { "fpt complex",     nullptr,             false, 15.979590, 108.262048, 0.0,       0.0        },
-        { "vinmec",          nullptr,             false, 16.037732, 108.210345, 0.0,       0.0        },
-        { "ga da nang",      nullptr,             false, 16.071583, 108.209269, 0.0,       0.0        },
-        { "cho han",         nullptr,             false, 16.068353, 108.224283, 0.0,       0.0        }
-    };
-
-    bool matchLandmark(const string& text, const DaNangLandmark& lm) {
-        bool m1 = Algorithm::containsText(text, lm.key1);
-        if (!lm.key2) return m1;
-        bool m2 = Algorithm::containsText(text, lm.key2);
-        return lm.requireBoth ? (m1 && m2) : (m1 || m2);
-    }
-}
-
-// =====================================================================
 // CAI DAT LOP USER MANAGER (INDEXEDSTORE<T> + BANG BAM USERNAME O(1))
 // =====================================================================
 
@@ -217,10 +179,10 @@ void UserManager::sortCustomersByBalance(bool ascending) {
 }
 
 // =====================================================================
-// CAI DAT LOP STATION MANAGER (INDEXEDSTORE<T> + BANG DIA DANH TINH)
+// CAI DAT LOP STATION MANAGER (INDEXEDSTORE<T> + TOA DO CO DINH DA NANG)
 // =====================================================================
 
-StationManager::StationManager() : dataVersion(1) {}
+StationManager::StationManager() {}
 
 void StationManager::loadData() {
     stationStore.clear();
@@ -230,7 +192,6 @@ void StationManager::loadData() {
         ensureDefaultCoordinates();
         stationStore.rebuildIndex();
         swapStore.rebuildIndex();
-        markModified();
     } else {
         cerr << "[StationManager] Khong the doc du lieu tram tu SQL Server: "
              << Database::getLastError() << endl;
@@ -254,19 +215,17 @@ ChargingStation* StationManager::getStationById(const string& id) {
 
 void StationManager::addStation(const ChargingStation& st) {
     stationStore.add(st);
-    markModified();
+    ensureDefaultCoordinates();
 }
 
 bool StationManager::deleteStation(const string& id) {
-    bool removed = stationStore.removeByIdIf(id, [](const ChargingStation& st) {
+    return stationStore.removeByIdIf(id, [](const ChargingStation& st) {
         const MyVector<ChargingPort>& ports = st.getPorts();
         for (size_t i = 0; i < ports.size(); ++i) {
             if (ports[i].getStatus() == OCCUPIED) return false;
         }
         return true;
     });
-    if (removed) markModified();
-    return removed;
 }
 
 void StationManager::updateStation(const string& id, const string& name, const string& address) {
@@ -274,7 +233,7 @@ void StationManager::updateStation(const string& id, const string& name, const s
     if (st) {
         st->setName(name);
         st->setAddress(address);
-        markModified();
+        ensureDefaultCoordinates();
     }
 }
 
@@ -282,7 +241,6 @@ void StationManager::addPortToStation(const string& stationId, const ChargingPor
     ChargingStation* st = stationStore.findById(stationId);
     if (st) {
         st->addPort(port);
-        markModified();
     }
 }
 
@@ -291,9 +249,7 @@ bool StationManager::deletePort(const string& stationId, const string& portId) {
     if (!st) return false;
     ChargingPort* p = st->getPortById(portId);
     if (p && p->getStatus() == OCCUPIED) return false;
-    bool ok = st->removePort(portId);
-    if (ok) markModified();
-    return ok;
+    return st->removePort(portId);
 }
 
 void StationManager::updatePortStatus(const string& stationId, const string& portId, PortStatus newStatus) {
@@ -301,7 +257,6 @@ void StationManager::updatePortStatus(const string& stationId, const string& por
     if (!st) return;
     if (ChargingPort* p = st->getPortById(portId)) {
         p->setStatus(newStatus);
-        markModified();
     }
 }
 
@@ -310,7 +265,6 @@ void StationManager::updatePortPrice(const string& stationId, const string& port
     if (!st) return;
     if (ChargingPort* p = st->getPortById(portId)) {
         p->setPricePerKWh(newPrice);
-        markModified();
     }
 }
 
@@ -327,102 +281,21 @@ string StationManager::generateNextPortId(const string& stationId) {
 
 void StationManager::ensureDefaultCoordinates() {
     auto fixCoords = [](StationBase& st, int idx) {
-        string text = st.getName() + " " + st.getAddress();
-        const size_t count = sizeof(kDaNangLandmarks) / sizeof(kDaNangLandmarks[0]);
-        for (size_t k = 0; k < count; ++k) {
-            if (matchLandmark(text, kDaNangLandmarks[k])) {
-                bool useSwap = st.isSwapStation() && kDaNangLandmarks[k].swapLat != 0.0;
-                st.setCoordinates(
-                    useSwap ? kDaNangLandmarks[k].swapLat : kDaNangLandmarks[k].lat,
-                    useSwap ? kDaNangLandmarks[k].swapLon : kDaNangLandmarks[k].lon
-                );
-                return;
-            }
+        double lat = 0.0, lon = 0.0;
+        if (MapService::matchFixedLandmark(st.getName() + " " + st.getAddress(), st.isSwapStation(), lat, lon)) {
+            st.setCoordinates(lat, lon);
+            return;
         }
-        if (st.hasCoordinates()) return;
-        double lat = 16.0610 + ((idx % 4) - 1) * 0.0065;
-        double lon = 108.2080 + ((idx / 4) % 4 - 1) * 0.0080;
-        st.setCoordinates(lat, lon);
+        if (st.hasCoordinates() && MapService::isInDaNang(st.getLatitude(), st.getLongitude())) return;
+        FixedPoint fp = MapService::getFixedPoint(idx);
+        double offset = st.isSwapStation() ? 0.0008 : 0.0;
+        st.setCoordinates(fp.lat + offset, fp.lon + offset);
     };
 
     MyVector<ChargingStation>& stations = stationStore.raw();
     for (size_t i = 0; i < stations.size(); ++i) fixCoords(stations[i], (int)i);
     MyVector<SwapStation>& swaps = swapStore.raw();
     for (size_t i = 0; i < swaps.size(); ++i) fixCoords(swaps[i], (int)i);
-}
-
-int StationManager::syncStationsFromApi(const MyVector<ApiStationInfo>& apiList, int& outAdded, int& outUpdated) {
-    outAdded = 0;
-    outUpdated = 0;
-    MyVector<ChargingStation>& stations = stationStore.raw();
-
-    // 1. Loai bo cac tram nam ngoai dia ban Da Nang (neu khong co cong dang sac)
-    for (size_t i = stations.size(); i > 0; --i) {
-        size_t idx = i - 1;
-        if (!MapService::isInDaNang(stations[idx].getLatitude(), stations[idx].getLongitude())) {
-            bool busy = false;
-            for (const auto& p : stations[idx].getPorts()) {
-                if (p.getStatus() == OCCUPIED) { busy = true; break; }
-            }
-            if (!busy) stations.removeAt(idx);
-        }
-    }
-
-    // 2. Dong bo & cap nhat chinh xac toa do GPS + dia chi tung tram tai Da Nang
-    const size_t lmCount = sizeof(kDaNangLandmarks) / sizeof(kDaNangLandmarks[0]);
-    for (size_t i = 0; i < apiList.size(); ++i) {
-        const ApiStationInfo& info = apiList[i];
-        if (!MapService::isInDaNang(info.lat, info.lon)) continue;
-
-        ChargingStation* existing = nullptr;
-        for (size_t j = 0; j < stations.size(); ++j) {
-            bool nearCoord = stations[j].hasCoordinates() &&
-                             MapService::haversineKm(stations[j].getLatitude(), stations[j].getLongitude(), info.lat, info.lon) < 0.35;
-            bool sameName = Algorithm::containsText(stations[j].getName(), info.name) ||
-                            Algorithm::containsText(info.name, stations[j].getName());
-            if (!sameName) {
-                for (size_t k = 0; k < lmCount; ++k) {
-                    if (Algorithm::containsText(stations[j].getName(), kDaNangLandmarks[k].key1) &&
-                        Algorithm::containsText(info.name, kDaNangLandmarks[k].key1)) {
-                        sameName = true;
-                        break;
-                    }
-                }
-            }
-            if (nearCoord || sameName) {
-                existing = &stations[j];
-                break;
-            }
-        }
-
-        if (existing) {
-            existing->setCoordinates(info.lat, info.lon);
-            existing->setAddress(info.address);
-            outUpdated++;
-        } else {
-            ChargingStation st(generateNextStationId(), info.name, info.address, 0.0f, info.lat, info.lon);
-            st.addPort(ChargingPort("P01", AC_STANDARD, 22.0f, 3500.0f, AVAILABLE, ""));
-            if (info.suggestedPorts >= 2) {
-                st.addPort(ChargingPort("P02", DC_FAST, 60.0f, 4200.0f, AVAILABLE, ""));
-            }
-            if (info.suggestedPorts >= 3) {
-                float pwr3 = (info.maxPowerKW >= 150.0f) ? 150.0f : 60.0f;
-                PortType t3 = (pwr3 >= 150.0f) ? DC_SUPERCHARGE : DC_FAST;
-                st.addPort(ChargingPort("P03", t3, pwr3, (t3 == DC_SUPERCHARGE ? 5000.0f : 4200.0f), AVAILABLE, ""));
-            }
-            if (info.suggestedPorts >= 4) {
-                float pwr4 = (info.maxPowerKW >= 250.0f) ? 250.0f : 150.0f;
-                st.addPort(ChargingPort("P04", DC_SUPERCHARGE, pwr4, (pwr4 >= 250.0f ? 5500.0f : 5000.0f), AVAILABLE, ""));
-            }
-            stationStore.add(st);
-            outAdded++;
-        }
-    }
-
-    ensureDefaultCoordinates();
-    stationStore.rebuildIndex();
-    markModified();
-    return outAdded + outUpdated;
 }
 
 // --- Quan ly SwapStation (Tu doi pin) ---
@@ -436,13 +309,11 @@ SwapStation* StationManager::getSwapStationById(const string& id) {
 
 void StationManager::addSwapStation(const SwapStation& sw) {
     swapStore.add(sw);
-    markModified();
+    ensureDefaultCoordinates();
 }
 
 bool StationManager::deleteSwapStation(const string& id) {
-    bool ok = swapStore.removeById(id);
-    if (ok) markModified();
-    return ok;
+    return swapStore.removeById(id);
 }
 
 void StationManager::updateSwapStation(const string& id, const string& name, const string& address, int totalSlots, float swapFee) {
@@ -452,7 +323,7 @@ void StationManager::updateSwapStation(const string& id, const string& name, con
         sw->setAddress(address);
         if (totalSlots > 0) sw->setTotalSlots(totalSlots);
         if (swapFee > 0.0f) sw->setSwapFee(swapFee);
-        markModified();
+        ensureDefaultCoordinates();
     }
 }
 
@@ -460,7 +331,6 @@ void StationManager::restockSwapStation(const string& id) {
     SwapStation* sw = swapStore.findById(id);
     if (sw) {
         sw->restockAllBatteries();
-        markModified();
     }
 }
 
@@ -656,7 +526,6 @@ bool SessionManager::startSession(const string& customerId, const string& statio
 
     p->setStatus(OCCUPIED);
     p->setCurrentSessionId(sId);
-    sm.markModified();
     return true;
 }
 
@@ -708,7 +577,6 @@ bool SessionManager::endSession(const string& customerId, StationManager& sm, Us
 
     p->setStatus(AVAILABLE);
     p->setCurrentSessionId("");
-    sm.markModified();
 
     string invId = "INV_" + to_string(time(0));
     invoices.push_back(Invoice(invId, s->getSessionId(), customerId, totalCost, endT));
@@ -761,7 +629,6 @@ bool SessionManager::swapBattery(const string& customerId, const string& swapSta
 
     sw->consumeOneBattery();
     sw->addMeterKWh(energyAdded);
-    sm.markModified();
     c->setBatteryPercent(100.0f);
     c->deductBalance(fee);
 

@@ -141,9 +141,8 @@ struct AppUI::Screens {
             AdminScreenBase::handleShortcuts();
             if (IsKeyPressed(KEY_ESCAPE) &&
                 (app.showAddStationForm || app.showEditStationForm || app.showAddSwapForm ||
-                 app.showEditSwapForm || app.showAddPortForm || app.showEditPortPriceForm || app.showApiSyncPanel)) {
+                 app.showEditSwapForm || app.showAddPortForm || app.showEditPortPriceForm)) {
                 app.ClearStationForms();
-                app.showApiSyncPanel = false;
                 UI::ResetFocus();
             }
         }
@@ -157,7 +156,7 @@ struct AppUI::Screens {
         string getHelpText() const override {
             return app.mapPickLocationMode
                 ? "↑↓←→ / WASD: Di chuyển tâm ngắm  •  +/-: Zoom  •  Enter / Space: Đặt vị trí xuất phát  •  Esc: Hủy"
-                : "WASD: Di chuyển bản đồ  •  +/-: Zoom  •  [/]: Đổi trạm  •  L: Định vị  •  P: Đặt vị trí  •  N: Gần nhất  •  ↑↓←→/Tab: Chọn nút";
+                : "WASD: Di chuyển bản đồ  •  +/-: Zoom  •  [/]: Đổi trạm  •  P: Đặt vị trí  •  N: Gần nhất";
         }
     };
 
@@ -212,7 +211,7 @@ struct AppUI::Screens {
             if (app.customerTab == 3) {
                 return app.mapPickLocationMode
                     ? "↑↓←→ / WASD: Di chuyển tâm ngắm  •  +/-: Zoom  •  Enter / Space: Đặt vị trí xuất phát  •  Esc: Hủy"
-                    : "WASD: Di chuyển bản đồ  •  +/-: Zoom  •  [/]: Đổi trạm  •  L: Định vị  •  P: Đặt vị trí  •  N: Gần nhất  •  ↑↓←→/Tab: Chọn nút";
+                    : "WASD: Di chuyển bản đồ  •  +/-: Zoom  •  [/]: Đổi trạm  •  P: Đặt vị trí  •  N: Gần nhất";
             }
             return "↑↓←→ / Tab: Di chuyển  •  Enter/Space: Chọn  •  PgUp/PgDn: Cuộn  •  F1-F4: Chuyển mục  •  F10: Đăng xuất";
         }
@@ -269,13 +268,10 @@ AppUI::AppUI(UserManager& u, StationManager& s, SessionManager& se)
       errProfileName(""), errProfileBattery(""), errProfileBatPct(""), errOldPass(""), errNewPass(""),
       receiptInvoiceId(""), receiptStationName(""), receiptPortId(""), receiptKWh(0.0f), receiptCost(0.0f),
       receiptRemainingBal(0.0f), receiptFinalBatPct(0.0f), receiptStopReason(""),
-      mapFrameCounter(0), mapEntriesCacheReady(false), cachedMapStationVersion(0),
-      cachedMapUserLat(0.0), cachedMapUserLon(0.0), cachedMapEntriesSeq(0),
-      cachedMapSearchKey(""), cachedMapFilterSeq(0),
-      mapCenterLat(16.0650), mapCenterLon(108.1950), mapZoom(13),
-      mapPickLocationMode(false), mapAutoLocated(false),
-      selectedMapStationId(""), selectedMapIsSwap(false), activeRouteStationId(""),
-      scrollMapList(0.0f), showApiSyncPanel(false),
+      mapCenterLat(16.0520), mapCenterLon(108.2020), mapZoom(1.0f),
+      mapPickLocationMode(false),
+      selectedMapStationId(""), selectedMapIsSwap(false),
+      scrollMapList(0.0f),
       pendingConfirm(CONFIRM_NONE), confirmTitle(""), confirmMessage(""), confirmOkLabel(""),
       confirmTargetId1(""), confirmTargetId2("")
 {
@@ -348,8 +344,6 @@ AppUI::~AppUI() {
         delete screens[i];
         screens[i] = nullptr;
     }
-    MapService::shutdown();
-    UnloadTileCache();
     Theme::UnloadFonts();
     if (loginBgTexture.id != 0) {
         UnloadTexture(loginBgTexture);
@@ -359,18 +353,6 @@ AppUI::~AppUI() {
 
 void AppUI::Init() {
     Theme::LoadFonts();
-    MapService::init();
-    // Tu dong kiem tra ban Raylib tren may hien tai co ho tro giai ma .jpg khong
-    if (FileExists("assets/login_bg.jpg")) {
-        Image jpgProbe = LoadImage("assets/login_bg.jpg");
-        if (jpgProbe.data != nullptr) {
-            UnloadImage(jpgProbe);
-            MapService::setPreferPngTiles(false);
-        } else {
-            MapService::setPreferPngTiles(true);
-        }
-    }
-    MapService::requestCurrentLocationAsync();
 
     if (FileExists("assets/login_bg.png")) {
         loginBgTexture = LoadTexture("assets/login_bg.png");
@@ -444,20 +426,17 @@ void AppUI::UpdateDrawFrame() {
     ClearBackground(Theme::BG);
 
     IScreen* screen = screens[currentState];
-    if (!screen->usesMapKeyboard()) {
+    bool modalOpen = (showTopupModal || pendingConfirm != CONFIRM_NONE);
+    if (modalOpen || !screen->usesMapKeyboard()) {
         mapPickLocationMode = false;
-        UI::SetArrowNavEnabled(true);
-    } else {
-        UI::SetArrowNavEnabled(!mapPickLocationMode);
     }
 
+    UI::SetArrowNavEnabled(!mapPickLocationMode);
+    UI::SetInputEnabled(!mapPickLocationMode);
     UI::BeginFrame();
 
-    bool modalOpen = (showTopupModal || pendingConfirm != CONFIRM_NONE);
-    UI::SetInputEnabled(!modalOpen);
-    PollMapAsyncEvents();
-
-    if (!modalOpen) {
+    UI::SetInputEnabled(!modalOpen && !mapPickLocationMode);
+    if (!modalOpen && !mapPickLocationMode) {
         screen->handleShortcuts();
     }
 

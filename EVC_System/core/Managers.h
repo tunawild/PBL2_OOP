@@ -84,16 +84,12 @@ class StationManager {
 private:
     IndexedStore<ChargingStation, StationIdKey> stationStore; // Mang dong + Bang bam stationId O(1)
     IndexedStore<SwapStation, StationIdKey> swapStore;        // Mang dong + Bang bam swapId O(1)
-    unsigned int dataVersion;                                 // Bo dem phien ban phuc vu cache Map O(1)
 
 public:
     StationManager();
 
     void loadData();
     void saveData();
-
-    unsigned int getVersion() const { return dataVersion; }
-    void markModified() { ++dataVersion; }
 
     // --- Quan ly Tram sac dien ---
     MyVector<ChargingStation>& getStations();
@@ -111,12 +107,7 @@ public:
     string generateNextPortId(const string& stationId);
 
     /**
-     * @brief Dong bo danh sach tram sac VinFast / V-Green tu API vao he thong
-     */
-    int syncStationsFromApi(const MyVector<ApiStationInfo>& apiList, int& outAdded, int& outUpdated);
-
-    /**
-     * @brief Tu dong bo sung / chuan hoa toa do GPS tai Da Nang bang bang tra cuu tinh
+     * @brief Tu dong bo sung / gan toa do co dinh tai Da Nang theo bang moc dia danh
      */
     void ensureDefaultCoordinates();
 

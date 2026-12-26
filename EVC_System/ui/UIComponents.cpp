@@ -281,7 +281,9 @@ void BeginFrame() {
     }
 
     int n = (int)g_prevNodes.size();
-    if (n > 0) {
+    if (!g_inputEnabled) {
+        g_prevFocusIsTextBox = false;
+    } else if (n > 0) {
         int curIdx = -1;
         for (int i = 0; i < n; ++i) {
             if (g_prevNodes[(size_t)i].id == g_focusId) {

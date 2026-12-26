@@ -27,7 +27,7 @@ enum AppState {
     STATE_LOGIN = 0,            // Man hinh Dang nhap
     STATE_ADMIN_DASHBOARD,      // Man hinh Tong quan (Dashboard) cho Admin
     STATE_ADMIN_STATIONS,       // Man hinh Quan ly tram sac & tu doi pin cho Admin
-    STATE_ADMIN_MAP,            // Man hinh Ban do tram sac VinFast & Chi duong cho Admin
+    STATE_ADMIN_MAP,            // Man hinh Ban do tram sac Da Nang (Offline) cho Admin
     STATE_ADMIN_CUSTOMERS,      // Man hinh Quan ly khach hang & nap tien cho Admin
     STATE_ADMIN_INVOICES,       // Man hinh Quan ly hoa don toan he thong cho Admin
     STATE_CUSTOMER_MENU,        // Man hinh Menu chinh cho Khach hang
@@ -201,12 +201,7 @@ private:
     float receiptFinalBatPct;
     string receiptStopReason;
 
-    // --- Trang thai Ban do, Chi duong (OSRM) & Bo dem Cache O(1) ---
-    struct CachedTile {
-        string key;
-        Texture2D tex;
-        unsigned int lastUsedFrame;
-    };
+    // --- Trang thai Ban do offline Da Nang (Diem co dinh & Haversine) ---
     struct MapStationEntry {
         string id;
         string name;
@@ -221,35 +216,17 @@ private:
         Color pinColor;
     };
 
-    MyVector<CachedTile> tileCache;
-    MyHashMap<size_t> tileCacheIndex;
-    unsigned int mapFrameCounter;
-
-    // Dirty-Flag Memoization Cache: tranh chay MergeSort O(n log n) 60 lan/giay tren Map
-    MyVector<MapStationEntry> cachedMapEntries;
-    bool mapEntriesCacheReady;
-    unsigned int cachedMapStationVersion;
-    double cachedMapUserLat;
-    double cachedMapUserLon;
-    unsigned int cachedMapEntriesSeq;
-    MyVector<int> cachedMapFilteredIdx;
-    string cachedMapSearchKey;
-    unsigned int cachedMapFilterSeq;
-
     double mapCenterLat;
     double mapCenterLon;
-    int mapZoom;
+    float mapZoom;              // He so phong to/thu nho (0.75x .. 3.5x)
     bool mapPickLocationMode;
-    bool mapAutoLocated;
 
     UserLocation userLocation;
     string selectedMapStationId;
     bool selectedMapIsSwap;
     RouteResult activeRoute;
-    string activeRouteStationId;
     char mapSearch[128];
     float scrollMapList;
-    bool showApiSyncPanel;
 
     // --- Hop thoai xac nhan thao tac nguy hiem (Xoa / Dang xuat) ---
     enum ConfirmAction {
@@ -290,13 +267,10 @@ private:
     void DrawCustomerReceipt();
 
     void DrawStationMapPanel(Rectangle area, bool isAdmin);
-    void ensureMapEntriesCache();
-    void ensureMapFilterCache(const string& kw);
-    void PollMapAsyncEvents();
+    void BuildSortedMapEntries(MyVector<MapStationEntry>& outEntries);
     void SelectMapStation(const string& stationId, bool isSwap, bool centerOnMap);
     void FocusNearestStation(bool requireAvailable);
-    void FitMapToPoints(double lat1, double lon1, double lat2, double lon2, float mapW, float mapH);
-    void UnloadTileCache();
+    void FitMapToPoints(double lat1, double lon1, double lat2, double lon2);
 
     void DrawAdminSidebar();
     void DrawAdminHeader(const string& pageTitle, const string& subtitle);

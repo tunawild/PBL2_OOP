@@ -198,8 +198,14 @@ GO
 IF NOT EXISTS (SELECT 1 FROM dbo.Stations)
 BEGIN
     INSERT INTO dbo.Stations (stationId, name, address, totalKWh, latitude, longitude) VALUES
-    (N'ST01', N'Trạm sạc VinFast ĐH Bách Khoa', N'54 Nguyễn Lương Bằng, Hòa Khánh Bắc, Liên Chiểu, Đà Nẵng', 34.65, 16.075016, 108.152724),
-    (N'ST02', N'Trạm sạc VinFast Cầu Rồng (APEC)', N'Đường 2 Tháng 9, Công viên APEC, Hải Châu, Đà Nẵng', 18.50, 16.058753, 108.223512);
+    (N'ST01', N'Trạm sạc ĐH Bách Khoa',     N'54 Nguyễn Lương Bằng, Liên Chiểu, Đà Nẵng',         34.65, 16.075016, 108.152724),
+    (N'ST02', N'Trạm sạc Cầu Rồng (APEC)',  N'Đường 2 Tháng 9, Công viên APEC, Hải Châu, Đà Nẵng', 18.50, 16.058753, 108.223512),
+    (N'ST03', N'Trạm sạc Vincom Plaza',     N'910A Ngô Quyền, Sơn Trà, Đà Nẵng',                   0.00, 16.071360, 108.230259),
+    (N'ST04', N'Trạm sạc Sân bay Đà Nẵng',  N'Đường Duy Tân, Hải Châu, Đà Nẵng',                   0.00, 16.055420, 108.202380),
+    (N'ST05', N'Trạm sạc Biển Mỹ Khê',      N'Công viên Biển Đông, Võ Nguyên Giáp, Sơn Trà',       0.00, 16.068351, 108.245934),
+    (N'ST06', N'Trạm sạc Lotte Mart',       N'6 Nại Nam, Hòa Cường Bắc, Hải Châu, Đà Nẵng',        0.00, 16.034935, 108.229229),
+    (N'ST07', N'Trạm sạc KCN Hòa Khánh',    N'Đường số 2, KCN Hòa Khánh, Liên Chiểu, Đà Nẵng',     0.00, 16.082950, 108.134621),
+    (N'ST08', N'Trạm sạc FPT Complex',      N'Nam Kỳ Khởi Nghĩa, Ngũ Hành Sơn, Đà Nẵng',           0.00, 15.979590, 108.262048);
 END
 GO
 
@@ -210,7 +216,20 @@ BEGIN
     (N'ST01', N'P02', 1, 60.0,  0, 4200, N''),
     (N'ST01', N'P03', 2, 150.0, 0, 5000, N''),
     (N'ST02', N'P01', 0, 22.0,  0, 3500, N''),
-    (N'ST02', N'P02', 1, 60.0,  0, 4200, N'');
+    (N'ST02', N'P02', 1, 60.0,  0, 4200, N''),
+    (N'ST03', N'P01', 0, 22.0,  0, 3500, N''),
+    (N'ST03', N'P02', 1, 60.0,  0, 4200, N''),
+    (N'ST03', N'P03', 2, 150.0, 0, 5000, N''),
+    (N'ST04', N'P01', 1, 60.0,  0, 4200, N''),
+    (N'ST04', N'P02', 2, 150.0, 0, 5000, N''),
+    (N'ST05', N'P01', 0, 22.0,  0, 3500, N''),
+    (N'ST05', N'P02', 1, 60.0,  0, 4200, N''),
+    (N'ST06', N'P01', 0, 22.0,  0, 3500, N''),
+    (N'ST06', N'P02', 1, 60.0,  0, 4200, N''),
+    (N'ST07', N'P01', 0, 22.0,  0, 3500, N''),
+    (N'ST07', N'P02', 1, 60.0,  0, 4200, N''),
+    (N'ST08', N'P01', 1, 60.0,  0, 4200, N''),
+    (N'ST08', N'P02', 2, 150.0, 0, 5000, N'');
 END
 GO
 

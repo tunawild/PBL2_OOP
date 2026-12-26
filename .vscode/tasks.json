@@ -30,7 +30,6 @@
                 "-lgdi32",
                 "-lwinmm",
                 "-lodbc32",
-                "-lwinhttp",
                 "-o",
                 "${workspaceFolder}/EVC_System.exe"
             ],

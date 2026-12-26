@@ -68,7 +68,7 @@ void AppUI::DrawCustomerMenu() {
         "Trạm sạc & Tủ đổi pin",
         "Lịch sử hóa đơn của tôi",
         "Tài khoản & Phương tiện",
-        "Bản đồ trạm sạc VinFast & Chỉ đường"
+        "Bản đồ trạm sạc Đà Nẵng"
     };
     int safeTab = (customerTab >= 0 && customerTab < 4) ? customerTab : 0;
     Theme::Text(tabTitles[safeTab], startX + S(28.0f), (headerH - S(23.0f)) / 2.0f - 1.0f, S(23.0f), TEXT, BOLD);

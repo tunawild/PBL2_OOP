@@ -3,7 +3,7 @@ taskkill /F /IM EVC_System.exe >nul 2>&1
 set CXX=g++
 set CXXFLAGS=-Wall -std=c++11 -O2 -finput-charset=UTF-8 -fexec-charset=UTF-8
 set INCLUDES=-I. -I"C:\raylib\raylib\src" -I"EVC_System\core" -I"EVC_System\services" -I"EVC_System\ui"
-set LIBS=-L"C:\raylib\raylib\src" -lraylib -lopengl32 -lgdi32 -lwinmm -lodbc32 -lwinhttp
+set LIBS=-L"C:\raylib\raylib\src" -lraylib -lopengl32 -lgdi32 -lwinmm -lodbc32
 
 echo Compiling...
 %CXX% %CXXFLAGS% %INCLUDES% main.cpp ^
