@@ -950,7 +950,7 @@ void UIMap::DrawStationMapPanel(AppUI& app, Rectangle area, bool isAdmin) {
                     }
                 }
                 if (UI::Button(Rectangle{ dx, actY, dw, S(36.0f) },
-                               freePortId.empty() ? "Hiện đã hết cổng trống" : ("Bắt đầu sạc ngay (" + freePortId + ")"),
+                               freePortId.empty() ? "Hiện đã hết cổng trống" : "Bắt đầu sạc ngay",
                                UI::BTN_SUCCESS, freePortId.empty(), S(14.0f))) {
                     if (cust && !freePortId.empty()) {
                         if (cust->getBalance() < 10000.0f) {

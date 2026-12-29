@@ -258,11 +258,21 @@ bool SessionManager::startSession(const string& customerId, const string& statio
 }
 
 /**
- * @brief Chức năng: Dừng phiên sạc đang diễn ra, tính toán điện năng/chi phí và xuất hóa đơn.
- *        Nhiệm vụ: Tính lượng kWh nạp theo tốc độ mô phỏng 60x (kẹp theo dung lượng pin thiếu và số dư ví),
- *        cập nhật % pin, trừ ví, cộng đồng hồ điện trạm, mở lại cổng trống và lưu hóa đơn mới.
+ * @brief Chức năng: Lấy thời lượng sạc đầy pin chuẩn áp dụng cho mọi phương tiện.
+ *        Nhiệm vụ: Trả về hằng số 5.0f giây.
  */
-bool SessionManager::endSession(const string& customerId, StationManager& sm, UserManager& um) {
+float SessionManager::getFullChargeDurationSec() {
+    return 5.0f;
+}
+
+/**
+ * @brief Chức năng: Dừng phiên sạc đang diễn ra, tính toán điện năng/chi phí và xuất hóa đơn.
+ *        Nhiệm vụ: Tính lượng kWh nạp tỷ lệ theo tốc độ sạc đầy 5 giây cho mọi phương tiện
+ *        (kẹp theo dung lượng pin thiếu và số dư ví), cập nhật % pin, trừ ví, cộng đồng hồ điện trạm,
+ *        mở lại cổng trống và lưu hóa đơn mới.
+ */
+bool SessionManager::endSession(const string& customerId, StationManager& sm, UserManager& um,
+                                float elapsedSeconds) {
     ChargingSession* s = getActiveSession(customerId);
     if (!s) return false;
 
@@ -272,22 +282,27 @@ bool SessionManager::endSession(const string& customerId, StationManager& sm, Us
     if (!p) return false;
 
     long long endT = time(0);
-    long long duration = endT - s->getStartTime();
-    if (duration <= 0) duration = 1;
+    float durationSec = elapsedSeconds;
+    if (durationSec < 0.0f) {
+        long long diff = endT - s->getStartTime();
+        durationSec = (diff > 0) ? (float)diff : 1.0f;
+    }
 
     Customer* c = um.getCustomerById(customerId);
     float price = (p->getPricePerKWh() > 0.0f) ? p->getPricePerKWh() : 3500.0f;
+    float fullDur = getFullChargeDurationSec();
 
-    float simulatedHours = (duration * 60.0f) / 3600.0f;
-    float energy = p->getPowerKW() * simulatedHours;
-    if (energy < 0.2f) energy = 0.2f;
+    float progress = durationSec / fullDur;
+    if (progress < 0.02f) progress = 0.02f;
+    if (progress > 1.0f) progress = 1.0f;
 
-    if (c) {
-        float cap = (c->getBatteryCapacity() > 0.0f) ? c->getBatteryCapacity() : 75.0f;
-        float maxNeededKWh = cap * (100.0f - c->getBatteryPercent()) / 100.0f;
-        if (maxNeededKWh < 0.0f) maxNeededKWh = 0.0f;
-        if (energy > maxNeededKWh) energy = maxNeededKWh;
-    }
+    float cap = (c && c->getBatteryCapacity() > 0.0f) ? c->getBatteryCapacity() : 75.0f;
+    float startPct = c ? c->getBatteryPercent() : 0.0f;
+    float maxNeededKWh = cap * (100.0f - startPct) / 100.0f;
+    if (maxNeededKWh < 0.0f) maxNeededKWh = 0.0f;
+
+    float energy = maxNeededKWh * progress;
+    if (energy > maxNeededKWh) energy = maxNeededKWh;
 
     float totalCost = st->calculateServiceCost(energy, price);
     if (c && totalCost > c->getBalance()) {
@@ -296,7 +311,6 @@ bool SessionManager::endSession(const string& customerId, StationManager& sm, Us
     }
 
     if (c) {
-        float cap = (c->getBatteryCapacity() > 0.0f) ? c->getBatteryCapacity() : 75.0f;
         c->setBatteryPercent(c->getBatteryPercent() + (energy / cap) * 100.0f);
         c->deductBalance(totalCost);
     }

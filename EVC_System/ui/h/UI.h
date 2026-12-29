@@ -344,12 +344,18 @@ private:
     string errOldPass;
     string errNewPass;
 
-    // --- Hộp thoại nhập % pin hiện tại mỗi lần bắt đầu sạc ---
+    // --- Hộp thoại chọn cổng sạc & nhập % pin hiện tại mỗi lần bắt đầu sạc ---
     bool showStartChargeModal;
     string chargeTargetStationId;
     string chargeTargetPortId;
     char chargeInputBatPct[32];
     string errChargeBatPct;
+    float scrollChargePorts;
+
+    // --- Bộ đếm thời gian mượt 60 FPS cho tiến trình sạc 5 giây ---
+    string chargeAnimSessionId;
+    double chargeAnimStartTime;
+    double chargeAnimOffsetSec;
 
     // --- Dữ liệu Biên lai Hóa đơn ---
     string receiptInvoiceId;

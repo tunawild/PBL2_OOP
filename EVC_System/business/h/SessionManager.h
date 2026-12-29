@@ -100,11 +100,19 @@ public:
                       float currentBatteryPercent = -1.0f);
 
     /**
-     * @brief Chức năng: Kết thúc phiên sạc đang hoạt động, tính tiền và xuất hóa đơn.
-     *        Nhiệm vụ: Tính điện năng mô phỏng (kẹp đồng thời theo lượng pin thiếu và số dư ví),
-     *        cập nhật % pin, trừ ví, cộng đồng hồ điện trạm, trả cổng về AVAILABLE và tạo Invoice mới.
+     * @brief Chức năng: Lấy thời lượng chuẩn (tính bằng giây) để sạc đầy pin cho mọi phương tiện.
+     *        Nhiệm vụ: Trả về hằng số cố định 5.0 giây dùng chung cho cả Tầng Nghiệp vụ và Giao diện.
      */
-    bool endSession(const string& customerId, StationManager& sm, UserManager& um);
+    static float getFullChargeDurationSec();
+
+    /**
+     * @brief Chức năng: Kết thúc phiên sạc đang hoạt động, tính tiền và xuất hóa đơn.
+     *        Nhiệm vụ: Tính điện năng nạp theo tiến độ sạc chuẩn 5 giây cho mọi phương tiện
+     *        (kẹp đồng thời theo lượng pin thiếu và số dư ví), cập nhật % pin, trừ ví,
+     *        cộng đồng hồ điện trạm, trả cổng về AVAILABLE và tạo Invoice mới.
+     */
+    bool endSession(const string& customerId, StationManager& sm, UserManager& um,
+                    float elapsedSeconds = -1.0f);
 
     /**
      * @brief Chức năng: Thực hiện giao dịch đổi pin nhanh cho xe máy điện tại tủ đổi pin.

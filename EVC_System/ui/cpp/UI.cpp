@@ -140,6 +140,8 @@ AppUI::AppUI(UserManager& u, StationManager& s, SessionManager& se)
       custProfileVehicleType(0),
       errProfileName(""), errProfileBattery(""), errOldPass(""), errNewPass(""),
       showStartChargeModal(false), chargeTargetStationId(""), chargeTargetPortId(""), errChargeBatPct(""),
+      scrollChargePorts(0.0f),
+      chargeAnimSessionId(""), chargeAnimStartTime(0.0), chargeAnimOffsetSec(0.0),
       receiptInvoiceId(""), receiptStationName(""), receiptPortId(""), receiptKWh(0.0f), receiptCost(0.0f),
       receiptRemainingBal(0.0f), receiptFinalBatPct(0.0f), receiptStopReason(""),
       mapCenterLat(16.0520), mapCenterLon(108.2020), mapZoom(1.0f),
@@ -310,14 +312,15 @@ void AppUI::AskConfirm(ConfirmAction action, const string& title, const string& 
 }
 
 /**
- * @brief Chức năng: Mở hộp thoại yêu cầu khách hàng nhập % pin hiện tại trước mỗi lần sạc điện.
- *        Nhiệm vụ: Lưu mã trạm/cổng sạc mục tiêu, xóa trắng bộ đệm % pin, đặt lại Focus vào ô nhập và dọn phím tồn.
+ * @brief Chức năng: Mở hộp thoại cho phép khách hàng chọn cổng sạc và nhập % pin hiện tại trước mỗi lần sạc điện.
+ *        Nhiệm vụ: Lưu mã trạm/cổng sạc mặc định, xóa trắng bộ đệm % pin, đặt lại vị trí cuộn cổng, đặt Focus và dọn phím tồn.
  */
 void AppUI::OpenStartChargeModal(const string& stationId, const string& portId) {
     chargeTargetStationId = stationId;
     chargeTargetPortId = portId;
     memset(chargeInputBatPct, 0, sizeof(chargeInputBatPct));
     errChargeBatPct = "";
+    scrollChargePorts = 0.0f;
     showStartChargeModal = true;
     UI::ResetFocus();
     UI::FocusTextBox(chargeInputBatPct);
@@ -422,7 +425,7 @@ void AppUI::UpdateDrawFrame() {
     } else if (showMapAddStationModal) {
         helpText = "↑↓←→ / Tab: Chuyển ô nhập & nút  •  Enter: Tiếp tục / Xác nhận  •  Esc: Đóng hộp thoại";
     } else if (showStartChargeModal) {
-        helpText = "Nhập % pin hiện tại (0-99)  •  Enter: Xác nhận bắt đầu sạc  •  Tab/←→: Chuyển nút  •  Esc: Hủy bỏ";
+        helpText = "↑↓←→ / Tab: Chọn cổng sạc & nhập % pin  •  Enter / Space: Chọn cổng / Xác nhận sạc  •  Esc: Hủy bỏ";
     } else {
         helpText = screens[currentState]->getHelpText();
     }

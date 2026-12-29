@@ -1,3 +1,5 @@
 stationId|name|address|totalSlots|availableBatteries|swapFee|totalKWh|latitude|longitude
-SW01|Tủ Đổi Pin Bách Khoa|54 Nguyễn Lương Bằng, Liên Chiểu, Đà Nẵng|12|11|25000.00|1.05|16.074620|108.153450
-SW02|Tủ Đổi Pin Cầu Rồng|Đường 2 Tháng 9, Công viên APEC, Hải Châu, Đà Nẵng|10|7|25000.00|0.00|16.059450|108.223250
+SW01|Tủ Đổi Pin ĐH Bách Khoa|54 Nguyễn Lương Bằng, Liên Chiểu, Đà Nẵng|12|10|25000.00|5.60|16.074620|108.153450
+SW02|Tủ Đổi Pin Cầu Rồng (APEC)|Đường 2 Tháng 9, Công viên APEC, Hải Châu, Đà Nẵng|10|7|25000.00|3.15|16.059450|108.223250
+SW03|Tủ Đổi Pin Chợ Hàn|119 Trần Phú, Hải Châu, Đà Nẵng|8|5|25000.00|2.45|16.068353|108.224283
+SW04|Tủ Đổi Pin Ga Đà Nẵng|791 Hải Phòng, Thanh Khê, Đà Nẵng|8|0|25000.00|1.20|16.071583|108.209269

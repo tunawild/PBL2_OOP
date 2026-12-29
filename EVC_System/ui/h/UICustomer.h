@@ -135,9 +135,9 @@ public:
     static void DrawCharging(AppUI& app);
 
     /**
-     * @brief Chức năng: Vẽ và xử lý hộp thoại yêu cầu nhập % pin hiện tại trước khi bắt đầu phiên sạc.
-     *        Nhiệm vụ: Kiểm tra hợp lệ % pin [0, 99.9], cập nhật % pin hiện tại cho xe, bắt đầu phiên sạc
-     *        tại cổng đã chọn, lưu CSV và chuyển sang màn hình Đang sạc.
+     * @brief Chức năng: Vẽ và xử lý hộp thoại chọn cổng sạc & nhập % pin hiện tại trước khi bắt đầu phiên sạc.
+     *        Nhiệm vụ: Cho phép khách hàng chọn bất kỳ cổng sạc trống nào của trạm, kiểm tra hợp lệ % pin [0, 99.9],
+     *        cập nhật % pin hiện tại cho xe, bắt đầu phiên sạc, lưu CSV và chuyển sang màn hình Đang sạc.
      */
     static void DrawStartChargeModal(AppUI& app);
 

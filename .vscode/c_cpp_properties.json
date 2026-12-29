@@ -4,9 +4,9 @@
       "name": "windows-gcc-x64",
       "includePath": [
         "${workspaceFolder}/**",
-        "${workspaceFolder}/EVC_System/data",
-        "${workspaceFolder}/EVC_System/business",
-        "${workspaceFolder}/EVC_System/ui",
+        "${workspaceFolder}/EVC_System/data/h",
+        "${workspaceFolder}/EVC_System/business/h",
+        "${workspaceFolder}/EVC_System/ui/h",
         "C:/raylib/raylib/src"
       ],
       "defines": [

@@ -10,6 +10,32 @@ using namespace std;
 using namespace Theme;
 using namespace UIHelpers;
 
+namespace {
+
+    /**
+     * @brief Chức năng: Định dạng khoảng thời gian sạc thực tế (giây) thành chuỗi tiếng Việt gọn đẹp.
+     *        Nhiệm vụ: Quy đổi số giây sang dạng giờ/phút/giây (VD: 2g 36p 33s, 57p 24s hoặc 45s)
+     *        đồng bộ định dạng với tổng thời lượng sạc dự kiến.
+     */
+    string formatChargingDuration(double totalSeconds, bool forceHours = false, bool forceMinutes = false) {
+        if (totalSeconds < 0.0) totalSeconds = 0.0;
+        long long total = (long long)llround(totalSeconds);
+        long long h = total / 3600;
+        long long m = (total % 3600) / 60;
+        long long s = total % 60;
+        char buf[64];
+        if (forceHours || h > 0) {
+            snprintf(buf, sizeof(buf), "%lldg %02lldp %02llds", h, m, s);
+        } else if (forceMinutes || m > 0) {
+            snprintf(buf, sizeof(buf), "%02lldp %02llds", m, s);
+        } else {
+            snprintf(buf, sizeof(buf), "%llds", s);
+        }
+        return string(buf);
+    }
+
+} // anonymous namespace
+
 // =====================================================================
 // CÀI ĐẶT CÁC LỚP MÀN HÌNH ĐA HÌNH CỦA PHÂN HỆ KHÁCH HÀNG (ISCREEN)
 // =====================================================================
@@ -230,27 +256,26 @@ void UICustomer::DrawMenu(AppUI& app) {
         return;
     }
 
-    // 3 thẻ thông tin nhanh của khách hàng
+    // 2 thẻ thông tin nhanh của khách hàng (bỏ thẻ Mức pin hiện tại)
     float sGap = S(18.0f);
-    float sCardW = (contentW - 2.0f * sGap) / 3.0f;
+    float sCardW = (contentW - sGap) / 2.0f;
     float sCardH = S(92.0f);
 
     Rectangle cCard1 = { contentX, contentTopY, sCardW, sCardH };
     Theme::AccentCard(cCard1, PRIMARY, 12.0f);
     Theme::Text("Phương tiện đăng ký", cCard1.x + S(20.0f), cCard1.y + S(16.0f), S(14.5f), TEXT_SECONDARY, REGULAR);
-    Theme::Text(Theme::TextFit(c->getCarModel() + " (" + c->getLicensePlate() + ")", sCardW - S(30.0f), S(21.0f), BOLD),
+    string vehicleSummary = TextFormat("%s (%s) • %.1f kWh",
+                                       c->getCarModel().c_str(),
+                                       c->getLicensePlate().c_str(),
+                                       c->getBatteryCapacity());
+    Theme::Text(Theme::TextFit(vehicleSummary, sCardW - S(34.0f), S(21.0f), BOLD),
                 cCard1.x + S(20.0f), cCard1.y + S(44.0f), S(21.0f), TEXT, BOLD);
 
     Rectangle cCard2 = { contentX + sCardW + sGap, contentTopY, sCardW, sCardH };
-    Theme::AccentCard(cCard2, c->getBatteryPercent() >= 25.0f ? SUCCESS : WARNING, 12.0f);
-    Theme::Text("Mức pin hiện tại", cCard2.x + S(20.0f), cCard2.y + S(16.0f), S(14.5f), TEXT_SECONDARY, REGULAR);
-    Theme::Text(TextFormat("%.0f%%  (%.1f kWh)", c->getBatteryPercent(), c->getBatteryCapacity()),
-                cCard2.x + S(20.0f), cCard2.y + S(44.0f), S(22.0f), TEXT, BOLD);
-
-    Rectangle cCard3 = { contentX + 2.0f * (sCardW + sGap), contentTopY, sCardW, sCardH };
-    Theme::AccentCard(cCard3, WARNING, 12.0f);
-    Theme::Text("Số dư ví điện tử", cCard3.x + S(20.0f), cCard3.y + S(16.0f), S(14.5f), TEXT_SECONDARY, REGULAR);
-    Theme::Text(formatMoney(c->getBalance()), cCard3.x + S(20.0f), cCard3.y + S(44.0f), S(22.0f), SUCCESS, BOLD);
+    Theme::AccentCard(cCard2, WARNING, 12.0f);
+    Theme::Text("Số dư ví điện tử", cCard2.x + S(20.0f), cCard2.y + S(16.0f), S(14.5f), TEXT_SECONDARY, REGULAR);
+    Theme::Text(Theme::TextFit(formatMoney(c->getBalance()), sCardW - S(34.0f), S(22.0f), BOLD),
+                cCard2.x + S(20.0f), cCard2.y + S(44.0f), S(22.0f), SUCCESS, BOLD);
 
     contentTopY += sCardH + S(18.0f);
 
@@ -468,51 +493,60 @@ void UICustomer::DrawMenu(AppUI& app) {
     // --- Tab 2: Cập nhật thông tin xe & đổi mật khẩu ---
     else if (app.customerTab == 2) {
         float colW = (contentW - S(20.0f)) / 2.0f;
-        float boxH = fminf(S(440.0f), screenH - contentTopY - S(18.0f));
+        float boxH = fminf(S(440.0f), screenH - contentTopY - S(16.0f));
+        float padX = S(24.0f);
+        float btnH = S(40.0f);
+        float btnY = contentTopY + boxH - btnH - S(16.0f);
 
         Rectangle card1 = { contentX, contentTopY, colW, boxH };
         Theme::AccentCard(card1, PRIMARY, 12.0f);
-        Theme::Text("CẬP NHẬT THÔNG TIN & PHƯƠNG TIỆN", card1.x + S(24.0f), card1.y + S(18.0f), S(18.0f), PRIMARY, BOLD);
+        Theme::Text("CẬP NHẬT THÔNG TIN & PHƯƠNG TIỆN", card1.x + padX, card1.y + S(16.0f), S(18.0f), PRIMARY, BOLD);
 
-        float lx = card1.x + S(24.0f);
-        float rx = card1.x + S(195.0f);
-        float iw = card1.width - S(218.0f);
-        float fy = card1.y + S(58.0f);
-        float rowStep = S(48.0f);
+        float lx = card1.x + padX;
+        float labelW = S(164.0f);
+        float rx = lx + labelW;
+        float iw = (card1.x + card1.width - padX) - rx;
 
-        Theme::Text("Họ và tên *", lx, fy + S(10.0f), S(15.5f), TEXT_SECONDARY, BOLD);
-        UI::TextBox(Rectangle{ rx, fy, iw, S(38.0f) }, app.custProfileName, 64, "Nhập họ và tên...", UI::TB_NONE, false, !app.errProfileName.empty(), S(15.5f));
+        float topStart = card1.y + S(52.0f);
+        float availRowsH = (btnY - S(12.0f)) - topStart;
+        float rowStep = fminf(S(46.0f), floorf(availRowsH / 6.0f));
+        float inputH = fmaxf(S(30.0f), fminf(S(38.0f), rowStep - S(8.0f)));
+        float lblOffY = (inputH - S(15.0f)) / 2.0f;
+        float fy = topStart;
+
+        Theme::Text("Họ và tên *", lx, fy + lblOffY, S(15.0f), TEXT_SECONDARY, BOLD);
+        UI::TextBox(Rectangle{ rx, fy, iw, inputH }, app.custProfileName, 64, "Nhập họ và tên...", UI::TB_NONE, false, !app.errProfileName.empty(), S(15.0f));
         fy += rowStep;
 
-        Theme::Text("Số điện thoại", lx, fy + S(10.0f), S(15.5f), TEXT_SECONDARY, BOLD);
-        UI::TextBox(Rectangle{ rx, fy, iw, S(38.0f) }, app.custProfilePhone, 32, "Nhập số điện thoại...", UI::TB_NONE, false, false, S(15.5f));
+        Theme::Text("Số điện thoại", lx, fy + lblOffY, S(15.0f), TEXT_SECONDARY, BOLD);
+        UI::TextBox(Rectangle{ rx, fy, iw, inputH }, app.custProfilePhone, 32, "Nhập số điện thoại...", UI::TB_NONE, false, false, S(15.0f));
         fy += rowStep;
 
-        Theme::Text("Biển số xe", lx, fy + S(10.0f), S(15.5f), TEXT_SECONDARY, BOLD);
-        UI::TextBox(Rectangle{ rx, fy, iw, S(38.0f) }, app.custProfilePlate, 32, "Nhập biển số xe...", UI::TB_NONE, false, false, S(15.5f));
+        Theme::Text("Biển số xe", lx, fy + lblOffY, S(15.0f), TEXT_SECONDARY, BOLD);
+        UI::TextBox(Rectangle{ rx, fy, iw, inputH }, app.custProfilePlate, 32, "Nhập biển số xe...", UI::TB_NONE, false, false, S(15.0f));
         fy += rowStep;
 
-        Theme::Text("Dòng xe điện", lx, fy + S(10.0f), S(15.5f), TEXT_SECONDARY, BOLD);
-        UI::TextBox(Rectangle{ rx, fy, iw, S(38.0f) }, app.custProfileCarModel, 32, "VD: VinFast VF8 / Feliz S", UI::TB_NONE, false, false, S(15.5f));
+        Theme::Text("Dòng xe điện", lx, fy + lblOffY, S(15.0f), TEXT_SECONDARY, BOLD);
+        UI::TextBox(Rectangle{ rx, fy, iw, inputH }, app.custProfileCarModel, 32, "VD: VinFast VF8 / Feliz S", UI::TB_NONE, false, false, S(15.0f));
         fy += rowStep;
 
-        Theme::Text("Dung lượng pin (kWh) *", lx, fy + S(10.0f), S(15.5f), TEXT_SECONDARY, BOLD);
-        UI::TextBox(Rectangle{ rx, fy, iw, S(38.0f) }, app.custProfileBattery, 32, "Nhập dung lượng pin (kWh)...", UI::TB_NUMERIC, false, !app.errProfileBattery.empty(), S(15.5f));
+        Theme::Text("Dung lượng (kWh) *", lx, fy + lblOffY, S(15.0f), TEXT_SECONDARY, BOLD);
+        UI::TextBox(Rectangle{ rx, fy, iw, inputH }, app.custProfileBattery, 32, "VD: 75.0", UI::TB_NUMERIC, false, !app.errProfileBattery.empty(), S(15.0f));
         fy += rowStep;
 
-        float hw = (iw - S(10.0f)) / 2.0f;
-        Theme::Text("Loại phương tiện", lx, fy + S(10.0f), S(15.5f), TEXT_SECONDARY, BOLD);
-        if (UI::Button(Rectangle{ rx, fy, hw, S(38.0f) }, "Ô tô điện",
-                       app.custProfileVehicleType == 0 ? UI::BTN_PRIMARY : UI::BTN_SECONDARY, false, S(15.0f))) {
+        float hw = floorf((iw - S(10.0f)) / 2.0f);
+        float hw2 = iw - S(10.0f) - hw;
+        Theme::Text("Loại phương tiện", lx, fy + lblOffY, S(15.0f), TEXT_SECONDARY, BOLD);
+        if (UI::Button(Rectangle{ rx, fy, hw, inputH }, "Ô tô điện",
+                       app.custProfileVehicleType == 0 ? UI::BTN_PRIMARY : UI::BTN_SECONDARY, false, S(14.5f))) {
             app.custProfileVehicleType = 0;
         }
-        if (UI::Button(Rectangle{ rx + hw + S(10.0f), fy, hw, S(38.0f) }, "Xe máy điện",
-                       app.custProfileVehicleType == 1 ? UI::BTN_PRIMARY : UI::BTN_SECONDARY, false, S(15.0f))) {
+        if (UI::Button(Rectangle{ rx + hw + S(10.0f), fy, hw2, inputH }, "Xe máy điện",
+                       app.custProfileVehicleType == 1 ? UI::BTN_PRIMARY : UI::BTN_SECONDARY, false, S(14.5f))) {
             app.custProfileVehicleType = 1;
         }
-        fy += S(50.0f);
 
-        if (UI::Button(Rectangle{ rx, fy, S(210.0f), S(42.0f) }, "Lưu thông tin xe", UI::BTN_PRIMARY, false, S(16.0f))) {
+        if (UI::Button(Rectangle{ rx, btnY, iw, btnH }, "Lưu thông tin xe", UI::BTN_PRIMARY, false, S(15.5f))) {
             app.errProfileName = (strlen(app.custProfileName) == 0) ? "Họ tên không được để trống!" : "";
             float cap = (float)atof(app.custProfileBattery);
             app.errProfileBattery = (cap <= 0.0f) ? "Dung lượng pin > 0!" : "";
@@ -533,21 +567,22 @@ void UICustomer::DrawMenu(AppUI& app) {
         float col2X = contentX + colW + S(20.0f);
         Rectangle card2 = { col2X, contentTopY, colW, boxH };
         Theme::AccentCard(card2, WARNING, 12.0f);
-        Theme::Text("ĐỔI MẬT KHẨU ĐĂNG NHẬP", card2.x + S(24.0f), card2.y + S(18.0f), S(18.0f), TEXT, BOLD);
+        Theme::Text("ĐỔI MẬT KHẨU ĐĂNG NHẬP", card2.x + padX, card2.y + S(16.0f), S(18.0f), TEXT, BOLD);
 
-        float p1Y = card2.y + S(70.0f);
-        UI::FieldLabel(card2.x + S(24.0f), p1Y, "Mật khẩu hiện tại", true);
-        UI::TextBox(Rectangle{ card2.x + S(24.0f), p1Y + S(24.0f), card2.width - S(48.0f), S(42.0f) }, app.custOldPassword, 64,
-                    "Nhập mật khẩu đang sử dụng...", UI::TB_PASSWORD, false, !app.errOldPass.empty(), S(16.0f));
-        UI::FieldError(card2.x + S(24.0f), p1Y + S(70.0f), app.errOldPass);
+        float p1Y = card2.y + S(58.0f);
+        float passH = S(40.0f);
+        UI::FieldLabel(card2.x + padX, p1Y, "Mật khẩu hiện tại", true);
+        UI::TextBox(Rectangle{ card2.x + padX, p1Y + S(24.0f), card2.width - 2.0f * padX, passH }, app.custOldPassword, 64,
+                    "Nhập mật khẩu đang sử dụng...", UI::TB_PASSWORD, false, !app.errOldPass.empty(), S(15.5f));
+        UI::FieldError(card2.x + padX, p1Y + S(68.0f), app.errOldPass);
 
-        float p2Y = card2.y + S(165.0f);
-        UI::FieldLabel(card2.x + S(24.0f), p2Y, "Mật khẩu mới", true);
-        UI::TextBox(Rectangle{ card2.x + S(24.0f), p2Y + S(24.0f), card2.width - S(48.0f), S(42.0f) }, app.custNewPassword, 64,
-                    "Nhập mật khẩu mới...", UI::TB_PASSWORD, false, !app.errNewPass.empty(), S(16.0f));
-        UI::FieldError(card2.x + S(24.0f), p2Y + S(70.0f), app.errNewPass);
+        float p2Y = card2.y + S(152.0f);
+        UI::FieldLabel(card2.x + padX, p2Y, "Mật khẩu mới", true);
+        UI::TextBox(Rectangle{ card2.x + padX, p2Y + S(24.0f), card2.width - 2.0f * padX, passH }, app.custNewPassword, 64,
+                    "Nhập mật khẩu mới...", UI::TB_PASSWORD, false, !app.errNewPass.empty(), S(15.5f));
+        UI::FieldError(card2.x + padX, p2Y + S(68.0f), app.errNewPass);
 
-        if (UI::Button(Rectangle{ card2.x + S(24.0f), card2.y + S(268.0f), S(220.0f), S(44.0f) }, "Xác nhận đổi mật khẩu", UI::BTN_PRIMARY, false, S(16.0f))) {
+        if (UI::Button(Rectangle{ card2.x + padX, btnY, S(220.0f), btnH }, "Xác nhận đổi mật khẩu", UI::BTN_PRIMARY, false, S(15.5f))) {
             app.errOldPass = "";
             app.errNewPass = "";
             if (!c->checkPassword(app.custOldPassword)) {
@@ -572,71 +607,171 @@ void UICustomer::DrawMenu(AppUI& app) {
 }
 
 // =====================================================================
-// HỘP THOẠI NHẬP % PIN HIỆN TẠI TRƯỚC KHI BẮT ĐẦU SẠC ĐIỆN
+// HỘP THOẠI CHỌN CỔNG SẠC & NHẬP % PIN HIỆN TẠI TRƯỚC KHI BẮT ĐẦU SẠC
 // =====================================================================
 
 /**
- * @brief Chức năng: Hiển thị hộp thoại Modal yêu cầu khách hàng nhập % pin hiện tại mỗi lần sạc.
- *        Nhiệm vụ: Hiển thị thông tin trạm/cổng sạc đang chọn, ước lượng lượng kWh cần nạp,
- *        kiểm tra hợp lệ phần trăm pin trong [0, 99.9], cập nhật % pin cho xe, khởi tạo phiên sạc
- *        qua SessionManager::startSession, lưu CSV và chuyển sang màn hình Đang sạc.
+ * @brief Chức năng: Hiển thị hộp thoại Modal cho phép chọn cổng sạc và nhập % pin hiện tại mỗi lần sạc.
+ *        Nhiệm vụ: Liệt kê toàn bộ cổng sạc của trạm để khách chọn cổng trống mong muốn, hiển thị thông số
+ *        cổng đang chọn và ước lượng kWh/chi phí theo thời gian thực, xác thực % pin trong [0, 99.9],
+ *        khởi tạo phiên sạc qua SessionManager::startSession, lưu CSV và chuyển sang màn hình Đang sạc.
  */
 void UICustomer::DrawStartChargeModal(AppUI& app) {
     Customer* c = (Customer*)app.um.getLoggedInUser();
     ChargingStation* st = app.sm.getStationById(app.chargeTargetStationId);
-    ChargingPort* p = st ? st->getPortById(app.chargeTargetPortId) : nullptr;
-    if (!c || !st || !p || p->getStatus() != AVAILABLE) {
+    if (!c || !st) {
         app.showStartChargeModal = false;
         UI::ResetFocus();
         return;
     }
 
-    Rectangle body = UI::ModalPanel("NHẬP % PIN HIỆN TẠI TRƯỚC KHI SẠC", S(540.0f), S(380.0f), PRIMARY);
+    // Tự động chọn cổng trống đầu tiên nếu cổng đang trỏ không còn hợp lệ hoặc không trống
+    ChargingPort* selectedPort = st->getPortById(app.chargeTargetPortId);
+    if (!selectedPort || selectedPort->getStatus() != AVAILABLE) {
+        selectedPort = nullptr;
+        app.chargeTargetPortId = "";
+        for (auto& pt : st->getPorts()) {
+            if (pt.getStatus() == AVAILABLE) {
+                selectedPort = &pt;
+                app.chargeTargetPortId = pt.getPortId();
+                break;
+            }
+        }
+    }
+
+    int nPorts = (int)st->getPorts().size();
+    int cols = 2;
+    int nRows = (nPorts > 0) ? ((nPorts + cols - 1) / cols) : 1;
+    float portBtnH = S(40.0f);
+    float portRowGap = S(8.0f);
+    float gridContentH = (float)nRows * portBtnH + (float)(nRows - 1) * portRowGap;
+    float maxGridH = S(136.0f);
+    bool needPortScroll = (gridContentH > maxGridH + 1.0f);
+    float gridViewH = needPortScroll ? maxGridH : gridContentH;
+
+    float modalW = S(640.0f);
+    float modalH = S(390.0f) + gridViewH;
+    Rectangle body = UI::ModalPanel("CHỌN CỔNG SẠC & NHẬP % PIN HIỆN TẠI", modalW, modalH, PRIMARY);
     float cy = body.y;
 
-    string typeStr = (p->getType() == AC_STANDARD) ? "AC Standard"
-                   : ((p->getType() == DC_FAST) ? "DC Fast" : "Supercharge");
+    // 1. Thông tin trạm sạc & phương tiện khách hàng
     Theme::Text(Theme::TextFit(TextFormat("Trạm: %s (%s)", st->getName().c_str(), st->getStationId().c_str()),
                                body.width, S(16.5f), BOLD),
                 body.x, cy, S(16.5f), TEXT, BOLD);
-    cy += S(26.0f);
-    Theme::Text(Theme::TextFit(TextFormat("Cổng sạc: %s • %s (%.1f kW) • %s/kWh",
-                                          p->getPortId().c_str(), typeStr.c_str(),
-                                          p->getPowerKW(), formatMoney(p->getPricePerKWh()).c_str()),
-                               body.width, S(14.5f), REGULAR),
-                body.x, cy, S(14.5f), TEXT_SECONDARY, REGULAR);
     cy += S(24.0f);
-    Theme::Text(Theme::TextFit(TextFormat("Phương tiện: %s (%s) • Dung lượng: %.1f kWh",
+    Theme::Text(Theme::TextFit(TextFormat("Phương tiện: %s (%s) • Pin: %.1f kWh • Ví: %s",
                                           c->getCarModel().c_str(), c->getLicensePlate().c_str(),
-                                          c->getBatteryCapacity()),
-                               body.width, S(14.5f), REGULAR),
-                body.x, cy, S(14.5f), PRIMARY, BOLD);
-    cy += S(34.0f);
+                                          c->getBatteryCapacity(), formatMoney(c->getBalance()).c_str()),
+                               body.width, S(14.0f), REGULAR),
+                body.x, cy, S(14.0f), TEXT_SECONDARY, REGULAR);
+    cy += S(30.0f);
 
+    // 2. Khu vực chọn cổng sạc trong trạm
+    UI::FieldLabel(body.x, cy, "Chọn cổng sạc tại trạm", true);
+    cy += S(22.0f);
+
+    if (nPorts == 0) {
+        Rectangle emptyBox = { body.x, cy, body.width, gridViewH };
+        Theme::RoundRect(emptyBox, S(8.0f), DANGER_SOFT);
+        Theme::TextCenteredIn("Trạm hiện chưa có cổng sạc nào!", emptyBox, S(14.5f), DANGER, BOLD);
+    } else {
+        Rectangle gridRect = { body.x, cy, body.width, gridViewH };
+        float usableGridW = body.width;
+        if (needPortScroll) {
+            UI::ScrollArea(gridRect, gridContentH + S(4.0f), app.scrollChargePorts);
+            UI::BeginClip(Rectangle{ gridRect.x, gridRect.y, gridRect.width - S(10.0f), gridRect.height });
+            usableGridW = gridRect.width - S(12.0f);
+        } else {
+            app.scrollChargePorts = 0.0f;
+        }
+
+        float colGap = S(10.0f);
+        float btnW = floorf((usableGridW - colGap) / (float)cols);
+        const MyVector<ChargingPort>& ports = st->getPorts();
+
+        for (int i = 0; i < nPorts; ++i) {
+            const ChargingPort& pt = ports[(size_t)i];
+            int r = i / cols;
+            int col = i % cols;
+            float bx = body.x + (float)col * (btnW + colGap);
+            float by = cy + (float)r * (portBtnH + portRowGap) - app.scrollChargePorts;
+
+            bool isAvail = (pt.getStatus() == AVAILABLE);
+            bool isSel = isAvail && (pt.getPortId() == app.chargeTargetPortId);
+
+            string shortType = (pt.getType() == AC_STANDARD) ? "AC"
+                             : ((pt.getType() == DC_FAST) ? "DC Fast" : "Super");
+            string btnLabel;
+            if (isAvail) {
+                btnLabel = TextFormat("%s • %s %.0fkW (%s)",
+                                      pt.getPortId().c_str(), shortType.c_str(),
+                                      pt.getPowerKW(), formatMoney(pt.getPricePerKWh()).c_str());
+            } else if (pt.getStatus() == OCCUPIED) {
+                btnLabel = TextFormat("%s • Đang sạc (%.0fkW)", pt.getPortId().c_str(), pt.getPowerKW());
+            } else {
+                btnLabel = TextFormat("%s • Bảo trì (%.0fkW)", pt.getPortId().c_str(), pt.getPowerKW());
+            }
+
+            if (UI::Button(Rectangle{ bx, by, btnW, portBtnH }, btnLabel,
+                           isSel ? UI::BTN_PRIMARY : UI::BTN_SECONDARY, !isAvail, S(13.5f))) {
+                app.chargeTargetPortId = pt.getPortId();
+                selectedPort = st->getPortById(app.chargeTargetPortId);
+            }
+        }
+
+        if (needPortScroll) {
+            UI::EndClip();
+        }
+    }
+    cy += gridViewH + S(10.0f);
+
+    // 3. Dải tóm tắt cổng sạc đang chọn
+    Rectangle selPill = { body.x, cy, body.width, S(34.0f) };
+    if (selectedPort) {
+        string fullType = (selectedPort->getType() == AC_STANDARD) ? "AC Standard"
+                        : ((selectedPort->getType() == DC_FAST) ? "DC Fast" : "Supercharge");
+        string selTxt = TextFormat("Đang chọn: Cổng %s • %s (%.1f kW) • Đơn giá: %s/kWh",
+                                   selectedPort->getPortId().c_str(), fullType.c_str(),
+                                   selectedPort->getPowerKW(), formatMoney(selectedPort->getPricePerKWh()).c_str());
+        Theme::RoundRect(selPill, S(8.0f), INFO_SOFT);
+        Theme::RoundRectLines(selPill, S(8.0f), 1.2f, PRIMARY);
+        Theme::Text(Theme::TextFit(selTxt, selPill.width - S(20.0f), S(14.0f), BOLD),
+                    selPill.x + S(12.0f), selPill.y + S(9.0f), S(14.0f), PRIMARY, BOLD);
+    } else {
+        Theme::RoundRect(selPill, S(8.0f), DANGER_SOFT);
+        Theme::RoundRectLines(selPill, S(8.0f), 1.2f, DANGER);
+        Theme::Text("Trạm hiện không còn cổng sạc nào trống!", selPill.x + S(12.0f), selPill.y + S(9.0f), S(14.0f), DANGER, BOLD);
+    }
+    cy += S(46.0f);
+
+    // 4. Ô nhập % pin hiện tại
     UI::FieldLabel(body.x, cy, "Phần trăm pin hiện tại của xe (%)", true);
-    cy += S(24.0f);
+    cy += S(22.0f);
 
-    bool enterPct = UI::TextBox(Rectangle{ body.x, cy, body.width, S(44.0f) },
+    bool enterPct = UI::TextBox(Rectangle{ body.x, cy, body.width, S(42.0f) },
                                 app.chargeInputBatPct, sizeof(app.chargeInputBatPct),
                                 "Nhập % pin hiện tại (từ 0 đến 99)...",
-                                UI::TB_NUMERIC, false, !app.errChargeBatPct.empty(), S(16.5f));
-    cy += S(50.0f);
+                                UI::TB_NUMERIC, false, !app.errChargeBatPct.empty(), S(16.0f));
+    cy += S(48.0f);
 
     if (!app.errChargeBatPct.empty()) {
         UI::FieldError(body.x, cy, app.errChargeBatPct);
-    } else if (strlen(app.chargeInputBatPct) > 0) {
+    } else if (selectedPort && strlen(app.chargeInputBatPct) > 0) {
         char* endPtr = nullptr;
         double previewPct = strtod(app.chargeInputBatPct, &endPtr);
         if (endPtr != app.chargeInputBatPct && *endPtr == '\0' && previewPct >= 0.0 && previewPct < 99.9) {
             float cap = (c->getBatteryCapacity() > 0.0f) ? c->getBatteryCapacity() : 75.0f;
             float needKWh = cap * (100.0f - (float)previewPct) / 100.0f;
-            float estCost = needKWh * p->getPricePerKWh();
-            string estTxt = TextFormat("Cần nạp tối đa: %.2f kWh • Ước tính: %s",
-                                       needKWh, formatMoney(estCost).c_str());
+            float pwrKW = (selectedPort->getPowerKW() > 0.0f) ? selectedPort->getPowerKW() : 22.0f;
+            double estRealSec = ((double)needKWh / (double)pwrKW) * 3600.0;
+            float estCost = needKWh * selectedPort->getPricePerKWh();
+            string estTxt = TextFormat("Cần nạp: %.2f kWh • Thời gian: %s • Ước tính: %s",
+                                       needKWh, formatChargingDuration(estRealSec).c_str(), formatMoney(estCost).c_str());
             Theme::Text(Theme::TextFit(estTxt, body.width, S(14.0f), BOLD), body.x, cy, S(14.0f), SUCCESS, BOLD);
         }
     }
 
+    // 5. Nút Hủy bỏ & Xác nhận sạc
     float btnY = body.y + body.height - S(44.0f);
     float confirmW = S(180.0f);
     float cancelW = S(115.0f);
@@ -645,8 +780,9 @@ void UICustomer::DrawStartChargeModal(AppUI& app) {
 
     bool doCancel = UI::Button(Rectangle{ cancelX, btnY, cancelW, S(44.0f) }, "Hủy bỏ", UI::BTN_SECONDARY, false, S(15.5f))
                     || IsKeyPressed(KEY_ESCAPE);
-    bool doConfirm = UI::Button(Rectangle{ confirmX, btnY, confirmW, S(44.0f) }, "Xác nhận sạc", UI::BTN_PRIMARY, false, S(15.5f))
-                     || enterPct;
+    bool doConfirm = UI::Button(Rectangle{ confirmX, btnY, confirmW, S(44.0f) }, "Xác nhận sạc",
+                                UI::BTN_PRIMARY, selectedPort == nullptr, S(15.5f))
+                     || (selectedPort != nullptr && enterPct);
 
     if (doCancel) {
         app.showStartChargeModal = false;
@@ -656,6 +792,10 @@ void UICustomer::DrawStartChargeModal(AppUI& app) {
     }
 
     if (doConfirm) {
+        if (!selectedPort || selectedPort->getStatus() != AVAILABLE) {
+            app.errChargeBatPct = "Vui lòng chọn một cổng sạc đang trống!";
+            return;
+        }
         if (strlen(app.chargeInputBatPct) == 0) {
             app.errChargeBatPct = "Vui lòng nhập phần trăm pin hiện tại trước khi sạc!";
             return;
@@ -679,7 +819,7 @@ void UICustomer::DrawStartChargeModal(AppUI& app) {
             return;
         }
 
-        if (app.sem.startSession(c->getId(), app.chargeTargetStationId, app.chargeTargetPortId,
+        if (app.sem.startSession(c->getId(), app.chargeTargetStationId, selectedPort->getPortId(),
                                  app.sm, app.um, (float)parsedPct)) {
             app.showStartChargeModal = false;
             app.errChargeBatPct = "";
@@ -699,9 +839,10 @@ void UICustomer::DrawStartChargeModal(AppUI& app) {
 // =====================================================================
 
 /**
- * @brief Chức năng: Vẽ và cập nhật tiến độ phiên sạc điện trực tiếp (tốc độ mô phỏng 60x).
- *        Nhiệm vụ: Tính liên tục lượng kWh nạp, % pin hiện tại, chi phí tạm tính và tự động kết thúc
- *        xuất biên lai khi pin đạt 100%, chạm giới hạn ví hoặc khách hàng nhấn Dừng sạc.
+ * @brief Chức năng: Vẽ và cập nhật tiến độ phiên sạc trực tiếp (thời lượng thực thi 5 giây,
+ *        hiển thị thời gian sạc thực tế tính theo công suất cổng sạc và dung lượng pin cần sạc).
+ *        Nhiệm vụ: Dùng đồng hồ mượt 60 FPS tính liên tục kWh nạp, % pin hiện tại, chi phí tạm tính,
+ *        thời gian sạc thực tế (kWh / kW * 3600s) và tự động kết thúc xuất biên lai sau 5 giây hoặc khi hết ví.
  */
 void UICustomer::DrawCharging(AppUI& app) {
     Customer* c = (Customer*)app.um.getLoggedInUser();
@@ -709,6 +850,7 @@ void UICustomer::DrawCharging(AppUI& app) {
 
     ChargingSession* ses = app.sem.getActiveSession(c->getId());
     if (!ses) {
+        app.chargeAnimSessionId = "";
         app.currentState = STATE_CUSTOMER_MENU;
         return;
     }
@@ -726,12 +868,19 @@ void UICustomer::DrawCharging(AppUI& app) {
             prc = p->getPricePerKWh();
         }
     }
+    if (pwr <= 0.0f) pwr = 22.0f;
     if (prc <= 0.0f) prc = 3500.0f;
 
-    long long durationSec = time(0) - ses->getStartTime();
-    if (durationSec < 0) durationSec = 0;
-    int mins = (int)(durationSec / 60);
-    int secs = (int)(durationSec % 60);
+    float fullDurSec = SessionManager::getFullChargeDurationSec();
+    if (app.chargeAnimSessionId != ses->getSessionId()) {
+        app.chargeAnimSessionId = ses->getSessionId();
+        app.chargeAnimStartTime = GetTime();
+        long long wallDiff = time(0) - ses->getStartTime();
+        app.chargeAnimOffsetSec = (wallDiff >= (long long)fullDurSec) ? (double)wallDiff : 0.0;
+    }
+
+    double elapsedSec = app.chargeAnimOffsetSec + (GetTime() - app.chargeAnimStartTime);
+    if (elapsedSec < 0.0) elapsedSec = 0.0;
 
     float batCap = c->getBatteryCapacity();
     if (batCap <= 0.0f) batCap = 75.0f;
@@ -739,14 +888,15 @@ void UICustomer::DrawCharging(AppUI& app) {
     float maxNeededKWh = batCap * (100.0f - startBatPct) / 100.0f;
     if (maxNeededKWh < 0.0f) maxNeededKWh = 0.0f;
 
-    float simulatedHours = (durationSec * 60.0f) / 3600.0f;
-    float currentKWh = pwr * simulatedHours;
-    if (currentKWh < 0.2f && maxNeededKWh >= 0.2f) currentKWh = 0.2f;
+    float progress = (float)(elapsedSec / (double)fullDurSec);
+    if (progress < 0.0f) progress = 0.0f;
+    if (progress > 1.0f) progress = 1.0f;
 
-    bool reachedFullBattery = false;
+    float currentKWh = maxNeededKWh * progress;
+    bool reachedFullBattery = (elapsedSec >= (double)fullDurSec) || (maxNeededKWh <= 0.0001f);
     bool reachedWalletLimit = false;
 
-    if (currentKWh >= maxNeededKWh) {
+    if (reachedFullBattery || currentKWh >= maxNeededKWh) {
         currentKWh = maxNeededKWh;
         reachedFullBattery = true;
     }
@@ -768,7 +918,7 @@ void UICustomer::DrawCharging(AppUI& app) {
     if (reachedFullBattery || reachedWalletLimit) {
         app.receiptStationName = stName;
         app.receiptPortId = ses->getPortId();
-        if (app.sem.endSession(c->getId(), app.sm, app.um)) {
+        if (app.sem.endSession(c->getId(), app.sm, app.um, (float)elapsedSec)) {
             Invoice* lastInv = app.sem.getLastInvoice(c->getId());
             app.receiptInvoiceId = lastInv ? lastInv->getInvoiceId() : "INV_AUTO";
             app.receiptCost = lastInv ? lastInv->getTotalAmount() : currentCost;
@@ -778,8 +928,10 @@ void UICustomer::DrawCharging(AppUI& app) {
             app.receiptStopReason = reachedFullBattery
                 ? "Tự động ngắt sạc: Pin xe đã đầy 100% dung lượng!"
                 : "Tự động ngắt sạc: Chi phí sạc đã chạm mức số dư ví hiện tại!";
+            app.chargeAnimSessionId = "";
             app.autoSave();
             app.toast.Show(app.receiptStopReason, UI::TOAST_INFO);
+            UI::ResetFocus();
             app.currentState = STATE_CUSTOMER_RECEIPT;
             return;
         }
@@ -815,11 +967,21 @@ void UICustomer::DrawCharging(AppUI& app) {
     auto drawMetric = [&](float x, float y, const string& label, const string& val, Color barCol) {
         Rectangle r = { x, y, cellW, cellH };
         Theme::AccentCard(r, barCol, 10.0f);
-        Theme::Text(label, x + S(18.0f), y + S(14.0f), S(14.5f), TEXT_SECONDARY, REGULAR);
-        Theme::Text(val, x + S(18.0f), y + S(40.0f), S(24.0f), TEXT, BOLD);
+        Theme::Text(Theme::TextFit(label, cellW - S(30.0f), S(14.5f), REGULAR), x + S(18.0f), y + S(14.0f), S(14.5f), TEXT_SECONDARY, REGULAR);
+        Theme::Text(Theme::TextFit(val, cellW - S(30.0f), S(22.0f), BOLD), x + S(18.0f), y + S(42.0f), S(22.0f), TEXT, BOLD);
     };
 
-    drawMetric(c1X, r1Y, "Thời gian đã sạc (Mô phỏng 60x)", TextFormat("%02d phút %02d giây", mins, secs), PRIMARY);
+    // Tính thời gian sạc thực tế theo công suất cổng sạc (kW) và dung lượng pin cần sạc (kWh)
+    // trong khi thời gian chạy hiệu ứng thực tế vẫn giữ cố định 5 giây
+    double totalRealSec = ((double)maxNeededKWh / (double)pwr) * 3600.0;
+    double elapsedRealSec = ((double)currentKWh / (double)pwr) * 3600.0;
+    if (elapsedRealSec > totalRealSec) elapsedRealSec = totalRealSec;
+    bool useHours = (totalRealSec >= 3600.0);
+    bool useMins  = (totalRealSec >= 60.0);
+    string realTimeText = formatChargingDuration(elapsedRealSec, useHours, useMins) + " / " +
+                          formatChargingDuration(totalRealSec, useHours, useMins);
+
+    drawMetric(c1X, r1Y, "Thời gian sạc (theo công suất cổng)", realTimeText, PRIMARY);
     drawMetric(c2X, r1Y, "Điện năng đã nạp / Còn thiếu", TextFormat("%.2f / %.2f kWh", currentKWh, maxNeededKWh), VIOLET_ACCENT);
     drawMetric(c1X, r2Y, "Chi phí tạm tính", formatMoney(currentCost), WARNING);
     drawMetric(c2X, r2Y, "Số dư ví hiện tại", formatMoney(c->getBalance()), SUCCESS);
@@ -833,7 +995,7 @@ void UICustomer::DrawCharging(AppUI& app) {
         app.receiptStationName = stName;
         app.receiptPortId = ses->getPortId();
 
-        if (app.sem.endSession(c->getId(), app.sm, app.um)) {
+        if (app.sem.endSession(c->getId(), app.sm, app.um, (float)elapsedSec)) {
             Invoice* lastInv = app.sem.getLastInvoice(c->getId());
             app.receiptInvoiceId = lastInv ? lastInv->getInvoiceId() : "INV_SUCCESS";
             app.receiptCost = lastInv ? lastInv->getTotalAmount() : currentCost;
@@ -841,6 +1003,7 @@ void UICustomer::DrawCharging(AppUI& app) {
             app.receiptRemainingBal = c->getBalance();
             app.receiptFinalBatPct = c->getBatteryPercent();
             app.receiptStopReason = "Khách hàng chủ động dừng phiên sạc.";
+            app.chargeAnimSessionId = "";
             app.autoSave();
             app.toast.Show("Đã dừng sạc và lập hóa đơn thanh toán!", UI::TOAST_SUCCESS);
             UI::ResetFocus();
