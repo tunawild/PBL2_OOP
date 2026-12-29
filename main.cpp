@@ -1,53 +1,49 @@
 #include "raylib.h"
-#include "Managers.h"
+#include "DataManager.h"
 #include "UI.h"
 
 /**
- * @brief Ham main khoi dong chuong trinh Quan ly tram sac xe dien (PBL2 - OOP).
- * - Nap toan bo du lieu tu SQL Server (bang ODBC).
- * - Khoi tao cua so do hoa toan man hinh (InitWindow(0, 0) khong dung co MAXIMIZED de tranh loi lech Viewport/Hitbox).
- * - Luu toan bo du lieu xuong SQL Server truoc khi dong chuong trinh.
+ * @brief Chức năng: Điểm khởi chạy chính (Entry Point) của ứng dụng Quản lý Trạm sạc Xe điện (PBL2 - OOP).
+ *        Nhiệm vụ: Khởi tạo Tầng Nghiệp vụ, nạp dữ liệu từ hệ thống tệp CSV trong thư mục Data,
+ *        khởi tạo cửa sổ đồ họa Raylib, chạy vòng lặp giao diện 60 FPS và tự động lưu toàn bộ
+ *        dữ liệu xuống CSV trước khi đóng ứng dụng.
  */
 int main() {
-    // 1. Khoi tao cac lop quan ly nghiep vu (Managers)
+    // 1. Khởi tạo các lớp quản lý nghiệp vụ thuộc Tầng Nghiệp vụ (Business Logic Layer)
     UserManager userManager;
     StationManager stationManager;
     SessionManager sessionManager;
 
-    // 2. Nap du lieu tu SQL Server (Admins, Customers, Stations, Ports, SwapStations, Sessions, Invoices)
+    // 2. Nạp toàn bộ dữ liệu từ 7 tệp CSV trong thư mục Data/ vào các đối tượng OOP
     DataManager::loadAll(userManager, stationManager, sessionManager);
 
-    // 3. Bat co ho tro thay doi kich thuoc va khu rang cua 4x (MSAA)
-    // LUU Y QUAN TRONG: Khong bat FLAG_WINDOW_MAXIMIZED truoc InitWindow
-    // vi se gay loi lech OpenGL Viewport va lech hitbox chuot tren Windows.
+    // 3. Bật cờ cho phép thay đổi kích thước cửa sổ và khử răng cưa 4x (MSAA)
+    //    Lưu ý: Không bật FLAG_WINDOW_MAXIMIZED trước InitWindow để tránh lệch OpenGL Viewport trên Windows.
     SetConfigFlags(FLAG_WINDOW_RESIZABLE | FLAG_MSAA_4X_HINT);
 
-    // Khoi tao cua so co so 1280x720, dat kich thuoc toi thieu 1024x600
+    // Khởi tạo cửa sổ cơ sở 1280x720, đặt kích thước tối thiểu 1024x600
     InitWindow(1280, 720, "EV Charging Station Management - PBL2 OOP");
-    SetExitKey(KEY_NULL); // Khong tu dong thoat ung dung khi nhan phim ESC
+    SetExitKey(KEY_NULL); // Không tự động thoát ứng dụng khi nhấn phím ESC
     SetWindowMinSize(1024, 600);
 
-    // Phong to toan man hinh (MaximizeWindow) SAU khi cua so da duoc khoi tao
-    // Giup GLFW va Raylib tu dong tinh toan chinh xac Render Size, Screen Size
-    // va Viewport khop 100% voi do phan giai thuc te cua man hinh may tinh,
-    // dong thoi giu hitbox chuot chinh xac tuyet doi 1:1.
+    // Phóng to cửa sổ sau khi khởi tạo để khớp tỷ lệ 1:1 với độ phân giải màn hình
     MaximizeWindow();
     SetTargetFPS(60);
 
-    // 4. Khoi tao lop dieu phoi giao dien AppUI va nap phong chu Segoe UI
+    // 4. Khởi tạo Tầng Giao diện (Presentation / UI Layer) và nạp phông chữ tiếng Việt
     AppUI appUI(userManager, stationManager, sessionManager);
     appUI.Init();
 
-    // 5. Vong lap ung dung chinh (Main Application Loop)
+    // 5. Vòng lặp ứng dụng chính (60 FPS)
     while (!WindowShouldClose()) {
         appUI.UpdateDrawFrame();
     }
 
-    // 6. Tu dong luu toan bo du lieu vao SQL Server truoc khi thoat va dong ket noi ODBC
+    // 6. Tự động lưu toàn bộ dữ liệu xuống các tệp CSV và đóng tầng lưu trữ trước khi thoát
     DataManager::saveAll(userManager, stationManager, sessionManager);
     DataManager::shutdown();
 
-    // 7. Giai phong tai nguyen va dong cua so do hoa
+    // 7. Giải phóng tài nguyên đồ họa và đóng cửa sổ
     CloseWindow();
     return 0;
 }

@@ -1,4 +1,7 @@
 #include "UI.h"
+#include "UIAdmin.h"
+#include "UICustomer.h"
+#include "UIMap.h"
 #include <cstring>
 #include <iostream>
 #include <algorithm>
@@ -10,11 +13,15 @@ using namespace std;
 using namespace Theme;
 
 // =====================================================================
-// CAC HAM TIEN ICH DINH DANG CHUOI TIENG VIET & SO TIEN / THOI GIAN
+// CÁC HÀM TIỆN ÍCH ĐỊNH DẠNG CHUỖI TIẾNG VIỆT, TIỀN TỆ & THỜI GIAN
 // =====================================================================
 
 namespace UIHelpers {
 
+    /**
+     * @brief Chức năng: Chuyển đổi số tiền float sang chuỗi có dấu chấm phân cách hàng nghìn kèm đơn vị VND.
+     *        Nhiệm vụ: Làm tròn về số nguyên gần nhất, chèn dấu '.' sau mỗi 3 chữ số và giữ dấu âm nếu có.
+     */
     string formatMoney(float amount) {
         long long val = (long long)llround(amount);
         bool neg = (val < 0);
@@ -34,6 +41,10 @@ namespace UIHelpers {
         return (neg ? "-" : "") + res + " VND";
     }
 
+    /**
+     * @brief Chức năng: Định dạng Unix timestamp sang chuỗi ngày giờ địa phương dd/mm/yyyy HH:MM.
+     *        Nhiệm vụ: Trả về "--:--" nếu mốc thời gian không dương hoặc không chuyển đổi được.
+     */
     string formatTime(long long ts) {
         if (ts <= 0) return "--:--";
         time_t t = (time_t)ts;
@@ -44,6 +55,10 @@ namespace UIHelpers {
         return string(buf);
     }
 
+    /**
+     * @brief Chức năng: Vẽ huy hiệu trạng thái cổng sạc tại vị trí (x, y).
+     *        Nhiệm vụ: Hiển thị nhãn Trống / Đang sạc / Bảo trì tương ứng màu sắc ngữ nghĩa.
+     */
     float drawPortStatusBadge(float x, float y, PortStatus st) {
         float fs = S(13.5f);
         switch (st) {
@@ -54,6 +69,10 @@ namespace UIHelpers {
         }
     }
 
+    /**
+     * @brief Chức năng: Lấy màu đại diện cho một trạng thái cổng sạc.
+     *        Nhiệm vụ: Ánh xạ AVAILABLE -> SUCCESS, OCCUPIED -> DANGER, MAINTENANCE -> WARNING.
+     */
     Color portStatusColor(PortStatus st) {
         switch (st) {
             case AVAILABLE:   return SUCCESS;
@@ -66,197 +85,51 @@ namespace UIHelpers {
 }
 
 // =====================================================================
-// OOP5 & OOP6: PHAN CAP KE THUA DA HINH CAC MAN HINH (ISCREEN)
-// - IScreen (Truu tuong)
-//   +-- LoginScreen
-//   +-- AdminScreenBase (Ke thua nhieu muc: dung chung phim tat F1-F5, F10)
-//   |     +-- AdminDashboardScreen, AdminStationsScreen, AdminMapScreen,
-//   |         AdminCustomersScreen, AdminInvoicesScreen
-//   +-- CustomerMenuScreen, CustomerChargingScreen, CustomerReceiptScreen
+// CÀI ĐẶT MÀN HÌNH ĐĂNG NHẬP (LOGIN SCREEN)
 // =====================================================================
 
-struct AppUI::Screens {
+/**
+ * @brief Chức năng: Khởi tạo màn hình Đăng nhập liên kết với AppUI.
+ *        Nhiệm vụ: Lưu tham chiếu app.
+ */
+LoginScreen::LoginScreen(AppUI& a) : app(a) {}
 
-    class LoginScreen : public IScreen {
-    private:
-        AppUI& app;
-    public:
-        explicit LoginScreen(AppUI& a) : app(a) {}
-        void draw() override { app.DrawLogin(); }
-        string getHelpText() const override {
-            return "↑↓ / Tab: Chuyển ô  •  Enter / Space: Chọn & Đăng nhập  •  Ctrl+Backspace: Xóa nhanh ô nhập";
-        }
-    };
+/**
+ * @brief Chức năng: Vẽ giao diện màn hình Đăng nhập.
+ *        Nhiệm vụ: Gọi phương thức AppUI::DrawLogin().
+ */
+void LoginScreen::draw() {
+    app.DrawLogin();
+}
 
-    class AdminScreenBase : public IScreen {
-    protected:
-        AppUI& app;
-    public:
-        explicit AdminScreenBase(AppUI& a) : app(a) {}
-
-        void handleShortcuts() override {
-            if (IsKeyPressed(KEY_F1)) {
-                app.currentState = STATE_ADMIN_DASHBOARD;
-                UI::ResetFocus();
-            } else if (IsKeyPressed(KEY_F2)) {
-                app.currentState = STATE_ADMIN_STATIONS;
-                app.ClearStationForms();
-                app.stationStatusMsg = "";
-                UI::ResetFocus();
-            } else if (IsKeyPressed(KEY_F3)) {
-                app.currentState = STATE_ADMIN_MAP;
-                UI::ResetFocus();
-            } else if (IsKeyPressed(KEY_F4)) {
-                app.currentState = STATE_ADMIN_CUSTOMERS;
-                app.showAddCustomerForm = false;
-                app.showEditCustomerForm = false;
-                app.customerStatusMsg = "";
-                UI::ResetFocus();
-            } else if (IsKeyPressed(KEY_F5)) {
-                app.currentState = STATE_ADMIN_INVOICES;
-                UI::ResetFocus();
-            } else if (IsKeyPressed(KEY_F10)) {
-                app.AskConfirm(CONFIRM_LOGOUT, "Xác nhận đăng xuất",
-                               "Bạn có chắc chắn muốn đăng xuất khỏi tài khoản Quản trị viên không?",
-                               "Đăng xuất");
-            }
-        }
-
-        string getHelpText() const override {
-            return "↑↓←→ / Tab: Di chuyển  •  Enter/Space: Chọn  •  PgUp/PgDn: Cuộn  •  F1-F5: Chuyển mục  •  F10: Đăng xuất  •  Esc: Đóng form";
-        }
-    };
-
-    class AdminDashboardScreen : public AdminScreenBase {
-    public:
-        explicit AdminDashboardScreen(AppUI& a) : AdminScreenBase(a) {}
-        void draw() override { app.DrawAdminDashboard(); }
-    };
-
-    class AdminStationsScreen : public AdminScreenBase {
-    public:
-        explicit AdminStationsScreen(AppUI& a) : AdminScreenBase(a) {}
-        void draw() override { app.DrawAdminStations(); }
-        void handleShortcuts() override {
-            AdminScreenBase::handleShortcuts();
-            if (IsKeyPressed(KEY_ESCAPE) &&
-                (app.showAddStationForm || app.showEditStationForm || app.showAddSwapForm ||
-                 app.showEditSwapForm || app.showAddPortForm || app.showEditPortPriceForm)) {
-                app.ClearStationForms();
-                UI::ResetFocus();
-            }
-        }
-    };
-
-    class AdminMapScreen : public AdminScreenBase {
-    public:
-        explicit AdminMapScreen(AppUI& a) : AdminScreenBase(a) {}
-        void draw() override { app.DrawAdminMap(); }
-        bool usesMapKeyboard() const override { return true; }
-        string getHelpText() const override {
-            return app.mapPickLocationMode
-                ? "↑↓←→ / WASD: Di chuyển tâm ngắm  •  +/-: Zoom  •  Enter / Space: Đặt vị trí xuất phát  •  Esc: Hủy"
-                : "WASD: Di chuyển bản đồ  •  +/-: Zoom  •  [/]: Đổi trạm  •  P: Đặt vị trí  •  N: Gần nhất";
-        }
-    };
-
-    class AdminCustomersScreen : public AdminScreenBase {
-    public:
-        explicit AdminCustomersScreen(AppUI& a) : AdminScreenBase(a) {}
-        void draw() override { app.DrawAdminCustomers(); }
-        void handleShortcuts() override {
-            AdminScreenBase::handleShortcuts();
-            if (IsKeyPressed(KEY_ESCAPE) && (app.showAddCustomerForm || app.showEditCustomerForm)) {
-                app.showAddCustomerForm = false;
-                app.showEditCustomerForm = false;
-                UI::ResetFocus();
-            }
-        }
-    };
-
-    class AdminInvoicesScreen : public AdminScreenBase {
-    public:
-        explicit AdminInvoicesScreen(AppUI& a) : AdminScreenBase(a) {}
-        void draw() override { app.DrawAdminInvoices(); }
-    };
-
-    class CustomerMenuScreen : public IScreen {
-    private:
-        AppUI& app;
-    public:
-        explicit CustomerMenuScreen(AppUI& a) : app(a) {}
-        void draw() override { app.DrawCustomerMenu(); }
-        bool usesMapKeyboard() const override { return app.customerTab == 3; }
-
-        void handleShortcuts() override {
-            auto switchTab = [&](int tabIdx) {
-                app.customerTab = tabIdx;
-                app.customerErrorMsg = "";
-                app.customerSuccessMsg = "";
-                if (tabIdx == 2) app.loadCustomerProfileFields((Customer*)app.um.getLoggedInUser());
-                UI::ResetFocus();
-            };
-            if (IsKeyPressed(KEY_F1)) switchTab(0);
-            else if (IsKeyPressed(KEY_F2)) switchTab(3);
-            else if (IsKeyPressed(KEY_F3)) switchTab(1);
-            else if (IsKeyPressed(KEY_F4)) switchTab(2);
-            else if (IsKeyPressed(KEY_F10)) {
-                app.AskConfirm(CONFIRM_LOGOUT, "Xác nhận đăng xuất",
-                               "Bạn có chắc chắn muốn đăng xuất khỏi tài khoản Khách hàng không?",
-                               "Đăng xuất");
-            }
-        }
-
-        string getHelpText() const override {
-            if (app.customerTab == 3) {
-                return app.mapPickLocationMode
-                    ? "↑↓←→ / WASD: Di chuyển tâm ngắm  •  +/-: Zoom  •  Enter / Space: Đặt vị trí xuất phát  •  Esc: Hủy"
-                    : "WASD: Di chuyển bản đồ  •  +/-: Zoom  •  [/]: Đổi trạm  •  P: Đặt vị trí  •  N: Gần nhất";
-            }
-            return "↑↓←→ / Tab: Di chuyển  •  Enter/Space: Chọn  •  PgUp/PgDn: Cuộn  •  F1-F4: Chuyển mục  •  F10: Đăng xuất";
-        }
-    };
-
-    class CustomerChargingScreen : public IScreen {
-    private:
-        AppUI& app;
-    public:
-        explicit CustomerChargingScreen(AppUI& a) : app(a) {}
-        void draw() override { app.DrawCustomerCharging(); }
-        string getHelpText() const override { return "Enter / Space: Dừng sạc & Thanh toán"; }
-    };
-
-    class CustomerReceiptScreen : public IScreen {
-    private:
-        AppUI& app;
-    public:
-        explicit CustomerReceiptScreen(AppUI& a) : app(a) {}
-        void draw() override { app.DrawCustomerReceipt(); }
-        void handleShortcuts() override {
-            if (IsKeyPressed(KEY_ESCAPE)) {
-                app.currentState = STATE_CUSTOMER_MENU;
-                UI::ResetFocus();
-            }
-        }
-        string getHelpText() const override { return "Enter / Space / Esc: Quay lại trang chính"; }
-    };
-
-};
+/**
+ * @brief Chức năng: Cung cấp chuỗi hướng dẫn phím tắt trên màn hình Đăng nhập.
+ *        Nhiệm vụ: Hướng dẫn chuyển ô nhập, nhấn đăng nhập và xóa nhanh nội dung ô nhập.
+ */
+string LoginScreen::getHelpText() const {
+    return "↑↓ / Tab: Chuyển ô  •  Enter / Space: Chọn & Đăng nhập  •  Ctrl+Backspace: Xóa nhanh ô nhập";
+}
 
 // =====================================================================
-// CAI DAT CONSTRUCTOR, DESTRUCTOR (RAII) VA KHOI TAO APP UI
+// CÀI ĐẶT CONSTRUCTOR, DESTRUCTOR (RAII) VÀ KHỞI TẠO APP UI
 // =====================================================================
 
+/**
+ * @brief Chức năng: Khởi tạo AppUI, liên kết với 3 lớp quản lý nghiệp vụ và khởi tạo 9 đối tượng màn hình đa hình.
+ *        Nhiệm vụ: Xóa sạch toàn bộ bộ đệm ký tự biểu mẫu và đặt các giá trị mặc định ban đầu.
+ */
 AppUI::AppUI(UserManager& u, StationManager& s, SessionManager& se)
     : um(u), sm(s), sem(se), currentState(STATE_LOGIN),
       showLoginPassword(false), loginError(false), loginErrorMsg(""), errLoginUser(""), errLoginPass(""),
       scrollAdminDashboard(0.0f), scrollAdminStations(0.0f), scrollAdminCustomers(0.0f),
       scrollAdminInvoices(0.0f), scrollCustomerStations(0.0f), scrollCustomerInvoices(0.0f),
       customerBalanceSortState(0),
-      stationStatusMsg(""), showAddStationForm(false), errStationName(""), errStationAddress(""),
-      showEditStationForm(false), editStationId(""),
+      newStationLat(0.0), newStationLon(0.0), newStationHasCoords(false), stationStatusMsg(""),
+      showAddStationForm(false), errStationName(""), errStationAddress(""), errStationLocation(""),
+      showEditStationForm(false), editStationId(""), editStationLat(0.0), editStationLon(0.0), editStationHasCoords(false),
       showAddSwapForm(false), showEditSwapForm(false), editSwapStationId(""),
-      errSwapName(""), errSwapAddress(""), errSwapSlots(""), errSwapFee(""),
+      swapStationLat(0.0), swapStationLon(0.0), swapStationHasCoords(false),
+      errSwapName(""), errSwapAddress(""), errSwapSlots(""), errSwapFee(""), errSwapLocation(""),
       targetStationIdForPort(""), selectedPortType(0), showAddPortForm(false), errPortPower(""), errPortPrice(""),
       showEditPortPriceForm(false), editPortStationId(""), editPortId(""),
       showAddCustomerForm(false), newCustVehicleType(0), customerStatusMsg(""),
@@ -265,11 +138,13 @@ AppUI::AppUI(UserManager& u, StationManager& s, SessionManager& se)
       showTopupModal(false), topupTargetCustomerId(""), adminTopupMsg(""),
       customerTab(0), customerErrorMsg(""), customerSuccessMsg(""),
       custProfileVehicleType(0),
-      errProfileName(""), errProfileBattery(""), errProfileBatPct(""), errOldPass(""), errNewPass(""),
+      errProfileName(""), errProfileBattery(""), errOldPass(""), errNewPass(""),
+      showStartChargeModal(false), chargeTargetStationId(""), chargeTargetPortId(""), errChargeBatPct(""),
       receiptInvoiceId(""), receiptStationName(""), receiptPortId(""), receiptKWh(0.0f), receiptCost(0.0f),
       receiptRemainingBal(0.0f), receiptFinalBatPct(0.0f), receiptStopReason(""),
       mapCenterLat(16.0520), mapCenterLon(108.2020), mapZoom(1.0f),
-      mapPickLocationMode(false),
+      mapPickMode(MAP_PICK_NONE), mapPickReturnToStations(false), mapPickOpenedFromForm(false),
+      showMapAddStationModal(false), mapAddIsSwap(false),
       selectedMapStationId(""), selectedMapIsSwap(false),
       scrollMapList(0.0f),
       pendingConfirm(CONFIRM_NONE), confirmTitle(""), confirmMessage(""), confirmOkLabel(""),
@@ -277,16 +152,16 @@ AppUI::AppUI(UserManager& u, StationManager& s, SessionManager& se)
 {
     loginBgTexture.id = 0;
 
-    // Khoi tao bang man hinh da hinh (OOP6 Polymorphism)
-    screens[STATE_LOGIN]             = new Screens::LoginScreen(*this);
-    screens[STATE_ADMIN_DASHBOARD]   = new Screens::AdminDashboardScreen(*this);
-    screens[STATE_ADMIN_STATIONS]    = new Screens::AdminStationsScreen(*this);
-    screens[STATE_ADMIN_MAP]         = new Screens::AdminMapScreen(*this);
-    screens[STATE_ADMIN_CUSTOMERS]   = new Screens::AdminCustomersScreen(*this);
-    screens[STATE_ADMIN_INVOICES]    = new Screens::AdminInvoicesScreen(*this);
-    screens[STATE_CUSTOMER_MENU]     = new Screens::CustomerMenuScreen(*this);
-    screens[STATE_CUSTOMER_CHARGING] = new Screens::CustomerChargingScreen(*this);
-    screens[STATE_CUSTOMER_RECEIPT]  = new Screens::CustomerReceiptScreen(*this);
+    // Khởi tạo bảng màn hình đa hình (OOP6 Polymorphism) từ các module UI riêng biệt
+    screens[STATE_LOGIN]             = new LoginScreen(*this);
+    screens[STATE_ADMIN_DASHBOARD]   = new AdminDashboardScreen(*this);
+    screens[STATE_ADMIN_STATIONS]    = new AdminStationsScreen(*this);
+    screens[STATE_ADMIN_MAP]         = new AdminMapScreen(*this);
+    screens[STATE_ADMIN_CUSTOMERS]   = new AdminCustomersScreen(*this);
+    screens[STATE_ADMIN_INVOICES]    = new AdminInvoicesScreen(*this);
+    screens[STATE_CUSTOMER_MENU]     = new CustomerMenuScreen(*this);
+    screens[STATE_CUSTOMER_CHARGING] = new CustomerChargingScreen(*this);
+    screens[STATE_CUSTOMER_RECEIPT]  = new CustomerReceiptScreen(*this);
 
     auto zeroBuf = [](char* buf, size_t n) { memset(buf, 0, n); };
     zeroBuf(mapSearch, sizeof(mapSearch));
@@ -326,9 +201,9 @@ AppUI::AppUI(UserManager& u, StationManager& s, SessionManager& se)
     zeroBuf(custProfilePlate, sizeof(custProfilePlate));
     zeroBuf(custProfileCarModel, sizeof(custProfileCarModel));
     zeroBuf(custProfileBattery, sizeof(custProfileBattery));
-    zeroBuf(custProfileBatPct, sizeof(custProfileBatPct));
     zeroBuf(custOldPassword, sizeof(custOldPassword));
     zeroBuf(custNewPassword, sizeof(custNewPassword));
+    zeroBuf(chargeInputBatPct, sizeof(chargeInputBatPct));
 
     strcpy(newPortPower, "22");
     strcpy(newPortPrice, "3500");
@@ -339,6 +214,10 @@ AppUI::AppUI(UserManager& u, StationManager& s, SessionManager& se)
     strcpy(adminTopupAmount, "100000");
 }
 
+/**
+ * @brief Chức năng: Hàm hủy giải phóng toàn bộ màn hình đa hình, phông chữ và texture nền.
+ *        Nhiệm vụ: Bảo đảm giải phóng đầy đủ tài nguyên CPU/GPU theo nguyên lý RAII.
+ */
 AppUI::~AppUI() {
     for (int i = 0; i < STATE_COUNT; ++i) {
         delete screens[i];
@@ -351,6 +230,10 @@ AppUI::~AppUI() {
     }
 }
 
+/**
+ * @brief Chức năng: Khởi tạo tài nguyên đồ họa sau khi tạo cửa sổ Raylib.
+ *        Nhiệm vụ: Tải phông tiếng Việt, nạp ảnh nền màn hình đăng nhập và đặt Focus vào ô tên đăng nhập.
+ */
 void AppUI::Init() {
     Theme::LoadFonts();
 
@@ -366,6 +249,10 @@ void AppUI::Init() {
     UI::FocusTextBox(loginUsername);
 }
 
+/**
+ * @brief Chức năng: Đóng tất cả các biểu mẫu quản lý trạm sạc, tủ đổi pin và cổng sạc.
+ *        Nhiệm vụ: Đặt toàn bộ cờ hiển thị form về false và xóa các thông điệp lỗi nhập liệu.
+ */
 void AppUI::ClearStationForms() {
     showAddStationForm = false;
     showEditStationForm = false;
@@ -373,11 +260,44 @@ void AppUI::ClearStationForms() {
     showEditSwapForm = false;
     showAddPortForm = false;
     showEditPortPriceForm = false;
-    errStationName = errStationAddress = "";
-    errSwapName = errSwapAddress = errSwapSlots = errSwapFee = "";
+    showMapAddStationModal = false;
+    newStationHasCoords = false;
+    editStationHasCoords = false;
+    swapStationHasCoords = false;
+    errStationName = errStationAddress = errStationLocation = "";
+    errSwapName = errSwapAddress = errSwapSlots = errSwapFee = errSwapLocation = "";
     errPortPower = errPortPrice = "";
 }
 
+/**
+ * @brief Chức năng: Chuyển sang màn hình Bản đồ Admin ở chế độ tâm ngắm chọn tọa độ trạm.
+ *        Nhiệm vụ: Ghi nhớ điểm quay về, căn tọa độ trung tâm bản đồ, khóa điều hướng mũi tên UI và dọn hàng đợi phím.
+ */
+void AppUI::BeginPickStationLocation(MapPickMode mode, bool returnToStations, bool openedFromForm,
+                                     bool hasInitialCoords, double initLat, double initLon) {
+    mapPickMode = mode;
+    mapPickReturnToStations = returnToStations;
+    mapPickOpenedFromForm = openedFromForm;
+    if (hasInitialCoords && MapService::isInDaNang(initLat, initLon)) {
+        mapCenterLat = initLat;
+        mapCenterLon = initLon;
+        if (mapZoom < 1.35f) mapZoom = 1.35f;
+    } else if (currentState != STATE_ADMIN_MAP) {
+        mapCenterLat = 16.0580;
+        mapCenterLon = 108.2020;
+        mapZoom = 1.05f;
+    }
+    currentState = STATE_ADMIN_MAP;
+    UI::SetArrowNavEnabled(false);
+    UI::ConsumeActivation();
+    while (GetKeyPressed() != 0) {}
+    while (GetCharPressed() != 0) {}
+}
+
+/**
+ * @brief Chức năng: Chuẩn bị và kích hoạt hộp thoại xác nhận hành động nguy hiểm.
+ *        Nhiệm vụ: Lưu thông tin ngữ cảnh xác nhận và đặt lại Focus bàn phím vào các nút của hộp thoại.
+ */
 void AppUI::AskConfirm(ConfirmAction action, const string& title, const string& msg,
                        const string& okLabel, const string& id1, const string& id2) {
     pendingConfirm = action;
@@ -389,6 +309,27 @@ void AppUI::AskConfirm(ConfirmAction action, const string& title, const string& 
     UI::ResetFocus();
 }
 
+/**
+ * @brief Chức năng: Mở hộp thoại yêu cầu khách hàng nhập % pin hiện tại trước mỗi lần sạc điện.
+ *        Nhiệm vụ: Lưu mã trạm/cổng sạc mục tiêu, xóa trắng bộ đệm % pin, đặt lại Focus vào ô nhập và dọn phím tồn.
+ */
+void AppUI::OpenStartChargeModal(const string& stationId, const string& portId) {
+    chargeTargetStationId = stationId;
+    chargeTargetPortId = portId;
+    memset(chargeInputBatPct, 0, sizeof(chargeInputBatPct));
+    errChargeBatPct = "";
+    showStartChargeModal = true;
+    UI::ResetFocus();
+    UI::FocusTextBox(chargeInputBatPct);
+    UI::ConsumeActivation();
+    while (GetKeyPressed() != 0) {}
+    while (GetCharPressed() != 0) {}
+}
+
+/**
+ * @brief Chức năng: Đổ thông tin khách hàng c vào các ô nhập trên tab Tài khoản & Xe.
+ *        Nhiệm vụ: Sao chép an toàn các trường hồ sơ, định dạng dung lượng pin và xóa bộ đệm đổi mật khẩu.
+ */
 void AppUI::loadCustomerProfileFields(Customer* c) {
     if (!c) return;
     strncpy(custProfileName, c->getName().c_str(), sizeof(custProfileName) - 1);
@@ -396,21 +337,32 @@ void AppUI::loadCustomerProfileFields(Customer* c) {
     strncpy(custProfilePlate, c->getLicensePlate().c_str(), sizeof(custProfilePlate) - 1);
     strncpy(custProfileCarModel, c->getCarModel().c_str(), sizeof(custProfileCarModel) - 1);
     snprintf(custProfileBattery, sizeof(custProfileBattery), "%.1f", c->getBatteryCapacity());
-    snprintf(custProfileBatPct, sizeof(custProfileBatPct), "%.0f", c->getBatteryPercent());
     custProfileVehicleType = (int)c->getVehicleType();
     memset(custOldPassword, 0, sizeof(custOldPassword));
     memset(custNewPassword, 0, sizeof(custNewPassword));
-    errProfileName = errProfileBattery = errProfileBatPct = errOldPass = errNewPass = "";
+    errProfileName = errProfileBattery = errOldPass = errNewPass = "";
 }
 
+/**
+ * @brief Chức năng: Vẽ thanh cuộn dọc cho vùng viewArea.
+ *        Nhiệm vụ: Ủy quyền xử lý cho UI::ScrollArea.
+ */
 void AppUI::DrawVerticalScrollbar(Rectangle viewArea, float contentHeight, float& scrollOffset) {
     UI::ScrollArea(viewArea, contentHeight, scrollOffset);
 }
 
+/**
+ * @brief Chức năng: Vẽ văn bản tiếng Việt nét thường tại tọa độ (posX, posY).
+ *        Nhiệm vụ: Gọi Theme::Text với FontWeight::REGULAR.
+ */
 void AppUI::DrawTextUI(const string& text, float posX, float posY, float fontSize, Color color) {
     Theme::Text(text, posX, posY, fontSize, color, Theme::REGULAR);
 }
 
+/**
+ * @brief Chức năng: Vẽ văn bản tiếng Việt nét đậm căn giữa theo chiều ngang cửa sổ.
+ *        Nhiệm vụ: Đo bề rộng chữ để tính posX căn giữa rồi gọi Theme::Text.
+ */
 void AppUI::DrawTextUICentered(const string& text, float posY, float fontSize, Color color) {
     float tw = Theme::TextWidth(text, fontSize, Theme::BOLD);
     float posX = ((float)GetScreenWidth() - tw) / 2.0f;
@@ -418,42 +370,59 @@ void AppUI::DrawTextUICentered(const string& text, float posY, float fontSize, C
 }
 
 // =====================================================================
-// VONG LAP VE CHINH - DIEU PHOI DA HINH QUA ISCREEN* (OOP6 POLYMORPHISM)
+// VÒNG LẶP VẼ CHÍNH - ĐIỀU PHỐI ĐA HÌNH QUA ISCREEN* (OOP6 POLYMORPHISM)
 // =====================================================================
 
+/**
+ * @brief Chức năng: Điều phối toàn bộ chu kỳ cập nhật và vẽ một khung hình đồ họa.
+ *        Nhiệm vụ: Quản lý khóa đầu vào khi mở Modal/tâm ngắm, gọi đa hình screen->handleShortcuts()
+ *        và screen->draw(), vẽ các hộp thoại nổi, thanh hướng dẫn phím tắt và thông báo Toast.
+ */
 void AppUI::UpdateDrawFrame() {
     BeginDrawing();
     ClearBackground(Theme::BG);
 
-    IScreen* screen = screens[currentState];
-    bool modalOpen = (showTopupModal || pendingConfirm != CONFIRM_NONE);
-    if (modalOpen || !screen->usesMapKeyboard()) {
-        mapPickLocationMode = false;
+    if (showMapAddStationModal && currentState != STATE_ADMIN_MAP) {
+        showMapAddStationModal = false;
+    }
+    if (showStartChargeModal && currentState != STATE_CUSTOMER_MENU) {
+        showStartChargeModal = false;
     }
 
-    UI::SetArrowNavEnabled(!mapPickLocationMode);
-    UI::SetInputEnabled(!mapPickLocationMode);
+    IScreen* screen = screens[currentState];
+    bool modalOpen = (showTopupModal || showMapAddStationModal || showStartChargeModal || pendingConfirm != CONFIRM_NONE);
+    if (modalOpen || !screen->usesMapKeyboard()) {
+        mapPickMode = MAP_PICK_NONE;
+    }
+    bool isPickingMap = (mapPickMode != MAP_PICK_NONE);
+
+    UI::SetArrowNavEnabled(!isPickingMap);
+    UI::SetInputEnabled(!isPickingMap);
     UI::BeginFrame();
 
-    UI::SetInputEnabled(!modalOpen && !mapPickLocationMode);
-    if (!modalOpen && !mapPickLocationMode) {
+    UI::SetInputEnabled(!modalOpen && !isPickingMap);
+    if (!modalOpen && !isPickingMap) {
         screen->handleShortcuts();
     }
 
-    // Goi da hinh dung man hinh hien tai (co the vua chuyen trang thai qua phim tat)
     screens[currentState]->draw();
 
     UI::SetInputEnabled(true);
 
-    if (showTopupModal) DrawAdminTopupModal();
+    if (showTopupModal) UIAdmin::DrawTopupModal(*this);
+    if (showMapAddStationModal) UIAdmin::DrawMapAddStationModal(*this);
+    if (showStartChargeModal) UICustomer::DrawStartChargeModal(*this);
     if (pendingConfirm != CONFIRM_NONE) DrawConfirmModal();
 
-    // Thanh huong dan phim tat theo ngu canh (lay da hinh tu IScreen::getHelpText)
     string helpText;
     if (pendingConfirm != CONFIRM_NONE) {
         helpText = "←→ / Tab: Chọn nút  •  Enter / Space: Xác nhận  •  Esc: Hủy bỏ";
     } else if (showTopupModal) {
         helpText = "↑↓←→ / Tab: Chọn mệnh giá hoặc ô nhập  •  Enter: Nạp tiền  •  Esc: Đóng hộp thoại";
+    } else if (showMapAddStationModal) {
+        helpText = "↑↓←→ / Tab: Chuyển ô nhập & nút  •  Enter: Tiếp tục / Xác nhận  •  Esc: Đóng hộp thoại";
+    } else if (showStartChargeModal) {
+        helpText = "Nhập % pin hiện tại (0-99)  •  Enter: Xác nhận bắt đầu sạc  •  Tab/←→: Chuyển nút  •  Esc: Hủy bỏ";
     } else {
         helpText = screens[currentState]->getHelpText();
     }
@@ -465,9 +434,14 @@ void AppUI::UpdateDrawFrame() {
 }
 
 // =====================================================================
-// HOP THOAI XAC NHAN THAO TAC NGUY HIEM (XOA / DANG XUAT)
+// HỘP THOẠI XÁC NHẬN THAO TÁC NGUY HIỂM (XÓA / ĐĂNG XUẤT)
 // =====================================================================
 
+/**
+ * @brief Chức năng: Hiển thị hộp thoại xác nhận và thực thi hành động sau khi người dùng xác nhận.
+ *        Nhiệm vụ: Xử lý Đăng xuất, Xóa trạm sạc, Xóa cổng sạc, Xóa tủ đổi pin và Xóa khách hàng
+ *        có kiểm tra ràng buộc nghiệp vụ rồi tự động lưu CSV.
+ */
 void AppUI::DrawConfirmModal() {
     bool isDanger = (pendingConfirm != CONFIRM_LOGOUT);
     int res = UI::Dialog(confirmTitle, confirmMessage, confirmOkLabel, "Hủy bỏ", isDanger);
@@ -538,9 +512,14 @@ void AppUI::DrawConfirmModal() {
 }
 
 // =====================================================================
-// 1. MAN HINH DANG NHAP (THIET KE GIONG HINH THAM CHIEU BACH KHOA)
+// MÀN HÌNH ĐĂNG NHẬP HỆ THỐNG
 // =====================================================================
 
+/**
+ * @brief Chức năng: Vẽ và xử lý tương tác cho màn hình Đăng nhập.
+ *        Nhiệm vụ: Hiển thị ảnh nền thương hiệu Bách Khoa bên trái, thẻ nhập tài khoản/mật khẩu
+ *        bên phải, kiểm tra rỗng, gọi UserManager::login và điều hướng tới Dashboard hoặc Menu khách hàng.
+ */
 void AppUI::DrawLogin() {
     float screenW = (float)GetScreenWidth();
     float screenH = (float)GetScreenHeight();

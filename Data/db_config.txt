@@ -1,5 +1,0 @@
-Server=.\SQLEXPRESS
-Database=EVC_System
-Trusted_Connection=yes
-Pwd=
-Driver=

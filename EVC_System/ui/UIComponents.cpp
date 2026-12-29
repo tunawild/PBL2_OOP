@@ -1,20 +1,23 @@
 #include "UIComponents.h"
-#include "Models.h"
 #include <cstring>
 #include <cmath>
 #include <cstdint>
 
 // =====================================================================
-// CAI DAT THU VIEN THANH PHAN GIAO DIEN (100% DIEU KHIEN BAN PHIM)
-// - Khong su dung chuot (bo hover/click/keo/lan chuot)
-// - Dieu huong khong gian 2D bang phim mui ten (Up/Down/Left/Right) + Tab/Shift+Tab
-// - Kich hoat bang Enter / Space, tu dong cuon theo phan tu dang focus
+// CÀI ĐẶT THƯ VIỆN THÀNH PHẦN GIAO DIỆN (100% ĐIỀU KHIỂN BÀN PHÍM)
+// - Vô hiệu hóa chuột, điều hướng không gian 2D bằng phím mũi tên & Tab
+// - Kích hoạt bằng Enter / Space, tự động cuộn danh sách theo Focus
 // =====================================================================
 
 namespace UI {
 
 using namespace Theme;
 
+/**
+ * @struct FocusNode
+ * @brief Chức năng: Lưu siêu dữ liệu của một phần tử tương tác đã đăng ký trong khung hình.
+ *        Nhiệm vụ: Cung cấp tọa độ 2D, ngữ cảnh vùng cuộn và loại ô nhập để tính bước nhảy Focus.
+ */
 struct FocusNode {
     unsigned int id;
     Rectangle rect;
@@ -32,12 +35,10 @@ static bool g_activateConsumed = false;
 static bool g_hasClip = false;
 static Rectangle g_clip = { 0, 0, 0, 0 };
 
-// Scroll context hien tai (dung de tu dong cuon danh sach khi di chuyen focus)
 static float* g_activeScrollPtr = nullptr;
 static Rectangle g_activeScrollView = { 0, 0, 0, 0 };
 static float g_activeScrollMax = 0.0f;
 
-// He thong Focus ban phim
 static unsigned int g_focusId = 0;
 static bool g_focusSeen = false;
 static bool g_focusIsTextBox = false;
@@ -48,6 +49,11 @@ static MyVector<FocusNode> g_nodes;
 static MyVector<FocusNode> g_prevNodes;
 static unsigned int g_frame = 0;
 
+/**
+ * @struct AnimEntry
+ * @brief Chức năng: Lưu trạng thái tiến độ hoạt ảnh chuyển màu của một widget theo khóa định danh.
+ *        Nhiệm vụ: Giúp nút bấm, tab và mục menu chuyển màu mượt theo thời gian khung hình.
+ */
 struct AnimEntry {
     unsigned int key;
     float t;
@@ -55,6 +61,10 @@ struct AnimEntry {
 };
 static MyVector<AnimEntry> g_anim;
 
+/**
+ * @brief Chức năng: Băm chuỗi theo thuật toán FNV-1a 32-bit với hạt giống seed.
+ *        Nhiệm vụ: Tạo mã định danh ổn định cho từng thành phần giao diện Immediate Mode.
+ */
 static unsigned int fnvHashStr(const string& s, unsigned int seed = 2166136261u) {
     unsigned int h = seed;
     for (size_t i = 0; i < s.size(); ++i) {
@@ -64,11 +74,14 @@ static unsigned int fnvHashStr(const string& s, unsigned int seed = 2166136261u)
     return h;
 }
 
+/**
+ * @brief Chức năng: Tạo mã ID duy nhất cho widget dựa trên loại, nhãn và vị trí logic.
+ *        Nhiệm vụ: Giữ ID không đổi khi người dùng cuộn ScrollArea bằng cách bù độ lệch cuộn Y.
+ */
 static unsigned int hashWidgetId(const string& kind, const string& label, Rectangle r) {
     unsigned int h = fnvHashStr(kind);
     h = fnvHashStr(label, h);
     int qx = (int)floorf(r.x / 8.0f);
-    // Neu nam trong vung cuon, tinh toa do Y trong noi dung goc de ID on dinh khi cuon
     float baseY = r.y;
     if (g_hasClip && g_activeScrollPtr != nullptr) {
         baseY = (r.y - g_activeScrollView.y) + (*g_activeScrollPtr);
@@ -82,6 +95,10 @@ static unsigned int hashWidgetId(const string& kind, const string& label, Rectan
     return h;
 }
 
+/**
+ * @brief Chức năng: Tạo mã ID duy nhất cho ô nhập TextBox từ địa chỉ bộ nhớ bộ đệm buf.
+ *        Nhiệm vụ: Đảm bảo ô nhập giữ vững Focus kể cả khi nội dung hoặc vị trí vẽ thay đổi.
+ */
 static unsigned int hashTextBoxId(const char* buf) {
     uintptr_t p = (uintptr_t)buf;
     unsigned int h = 2166136261u;
@@ -93,6 +110,10 @@ static unsigned int hashTextBoxId(const char* buf) {
     return h;
 }
 
+/**
+ * @brief Chức năng: Cập nhật hệ số hoạt ảnh chuyển tiếp mượt trong đoạn [0, 1] cho widget key.
+ *        Nhiệm vụ: Tăng dần về 1 khi target=true (được focus) và giảm dần về 0 khi bỏ focus.
+ */
 static float animate(unsigned int key, bool target) {
     AnimEntry* e = nullptr;
     for (auto& a : g_anim) {
@@ -111,12 +132,15 @@ static float animate(unsigned int key, bool target) {
     return e->t;
 }
 
-// Ve vien sang nhan dien vi tri con tro ban phim (Keyboard Focus Ring)
+/**
+ * @brief Chức năng: Vẽ khung viền sáng nhấp nháy bao quanh phần tử đang nhận Focus bàn phím.
+ *        Nhiệm vụ: Giúp người dùng nhận diện rõ vị trí con trỏ điều khiển trên cả nền sáng và nền tối.
+ */
 static void drawFocusRing(Rectangle r, float radius, bool onDarkBg = false) {
     float pulse = 0.5f + 0.5f * sinf((float)GetTime() * 5.0f);
     Color outerCol = onDarkBg
-        ? Color{ 250, 204, 21, (unsigned char)(115 + 65 * pulse) }  // Vang noi bat tren nen xanh/toi
-        : Color{ 29, 99, 220, (unsigned char)(80 + 55 * pulse) };   // Xanh duong sang tren nen trang
+        ? Color{ 250, 204, 21, (unsigned char)(115 + 65 * pulse) }
+        : Color{ 29, 99, 220, (unsigned char)(80 + 55 * pulse) };
     Color innerCol = onDarkBg ? ACCENT : PRIMARY;
 
     Rectangle outer = { r.x - 3.5f, r.y - 3.5f, r.width + 7.0f, r.height + 7.0f };
@@ -125,6 +149,10 @@ static void drawFocusRing(Rectangle r, float radius, bool onDarkBg = false) {
     RoundRectLines(inner, radius + 1.5f, 2.2f, innerCol);
 }
 
+/**
+ * @brief Chức năng: Tự động điều chỉnh độ lệch cuộn để đưa phần tử node vào vùng nhìn thấy.
+ *        Nhiệm vụ: Kéo thanh cuộn lên hoặc xuống khi phím mũi tên di chuyển tới mục nằm sát mép khung.
+ */
 static void autoScrollToNode(const FocusNode& node) {
     if (!node.scrollPtr) return;
     float margin = S(10.0f);
@@ -140,7 +168,10 @@ static void autoScrollToNode(const FocusNode& node) {
     if (*node.scrollPtr > node.scrollMax) *node.scrollPtr = node.scrollMax;
 }
 
-// Dang ky mot widget vao danh sach dieu huong ban phim va tra ve true neu dang duoc focus
+/**
+ * @brief Chức năng: Đăng ký một widget vào danh sách điều hướng bàn phím của khung hình hiện tại.
+ *        Nhiệm vụ: Kiểm tra phạm vi cắt hình, xử lý trùng ID và trả về true nếu widget này đang giữ Focus.
+ */
 static bool registerFocusable(unsigned int id, Rectangle r, bool isTextBox, char* textBuf) {
     if (!g_inputEnabled) return false;
 
@@ -154,7 +185,6 @@ static bool registerFocusable(unsigned int id, Rectangle r, bool isTextBox, char
         }
     }
 
-    // Dam bao ID duy nhat neu co 2 widget trung toa do/ten trong cung frame
     for (size_t i = 0; i < g_nodes.size(); ++i) {
         if (g_nodes[i].id == id) {
             id = (id * 16777619u) ^ (unsigned int)(i + 17);
@@ -186,11 +216,18 @@ static bool registerFocusable(unsigned int id, Rectangle r, bool isTextBox, char
     return false;
 }
 
+/**
+ * @brief Chức năng: Kiểm tra phím điều hướng vừa nhấn hoặc đang lặp tự động khi giữ phím.
+ *        Nhiệm vụ: Cho phép giữ phím mũi tên/Tab/PgUp/PgDn để di chuyển liên tục.
+ */
 static bool keyStep(int key) {
     return IsKeyPressed(key) || IsKeyPressedRepeat(key);
 }
 
-// Tim phan tu gan nhat theo huong 2D (Up/Down/Left/Right)
+/**
+ * @brief Chức năng: Tìm phần tử đích gần nhất theo hướng không gian 2D (Lên/Xuống/Trái/Phải).
+ *        Nhiệm vụ: Tính điểm khoảng cách có trọng số ưu tiên phần tử cùng hàng/cùng cột và tránh nhảy vào mục bị che khuất.
+ */
 static int findSpatialTarget(const MyVector<FocusNode>& nodes, int curIdx, int dirX, int dirY) {
     if (nodes.empty() || curIdx < 0 || curIdx >= (int)nodes.size()) return -1;
     const FocusNode& curNode = nodes[(size_t)curIdx];
@@ -204,7 +241,6 @@ static int findSpatialTarget(const MyVector<FocusNode>& nodes, int curIdx, int d
     for (int i = 0; i < (int)nodes.size(); ++i) {
         if (i == curIdx) continue;
         const FocusNode& cand = nodes[(size_t)i];
-        // Khong cho nhay tu ben ngoai (Header/Sidebar/Toolbar) vao phan tu dang bi khuat trong ScrollArea
         if (cand.scrollPtr != nullptr && !cand.insideClip) {
             if (curNode.scrollPtr != cand.scrollPtr || dirY == 0) continue;
         }
@@ -237,6 +273,10 @@ static int findSpatialTarget(const MyVector<FocusNode>& nodes, int curIdx, int d
     return bestIdx;
 }
 
+/**
+ * @brief Chức năng: Đếm số ký tự Unicode UTF-8 trong chuỗi C.
+ *        Nhiệm vụ: Xác định đúng số dấu chấm tròn cần hiển thị cho ô mật khẩu.
+ */
 static int utf8Count(const char* s) {
     int n = 0;
     for (const char* p = s; *p; ++p) {
@@ -245,6 +285,10 @@ static int utf8Count(const char* s) {
     return n;
 }
 
+/**
+ * @brief Chức năng: Xóa đúng một ký tự UTF-8 ở cuối bộ đệm ký tự buf.
+ *        Nhiệm vụ: Xử lý phím Backspace an toàn với tiếng Việt có dấu (UniKey / EVKey).
+ */
 static void utf8PopBack(char* buf) {
     int len = (int)strlen(buf);
     if (len <= 0) return;
@@ -253,6 +297,10 @@ static void utf8PopBack(char* buf) {
     buf[len] = '\0';
 }
 
+/**
+ * @brief Chức năng: Xóa đúng một ký tự UTF-8 ở đầu chuỗi s.
+ *        Nhiệm vụ: Dịch hiển thị văn bản sang trái khi nội dung gõ dài hơn chiều rộng ô TextBox.
+ */
 static void utf8PopFront(string& s) {
     if (s.empty()) return;
     size_t i = 1;
@@ -261,9 +309,13 @@ static void utf8PopFront(string& s) {
 }
 
 // =====================================================================
-// VONG DOI KHUNG HINH & DIEU HUONG BAN PHIM TOAN CUC
+// VÒNG ĐỜI KHUNG HÌNH & ĐIỀU HƯỚNG BÀN PHÍM TOÀN CỤC
 // =====================================================================
 
+/**
+ * @brief Chức năng: Bắt đầu xử lý khung hình UI và cập nhật tiêu điểm bàn phím theo phím bấm.
+ *        Nhiệm vụ: Sao chép danh sách node của frame trước, xử lý Tab/Shift+Tab và 4 phím mũi tên.
+ */
 void BeginFrame() {
     g_frame++;
     g_activateConsumed = false;
@@ -329,8 +381,11 @@ void BeginFrame() {
     }
 }
 
+/**
+ * @brief Chức năng: Hoàn tất xử lý khung hình UI và thu gom bộ đệm hoạt ảnh không còn dùng.
+ *        Nhiệm vụ: Tự chọn lại phần tử focus hiển thị đầu tiên nếu phần tử cũ đã biến mất.
+ */
 void EndFrame() {
-    // Neu widget dang focus bien mat (vua chuyen man hinh / dong form), tu dong focus widget dau tien hien thi
     if ((!g_focusSeen || g_focusId == 0) && !g_nodes.empty()) {
         size_t pick = 0;
         for (size_t i = 0; i < g_nodes.size(); ++i) {
@@ -350,10 +405,34 @@ void EndFrame() {
     }
 }
 
+/**
+ * @brief Chức năng: Bật/tắt nhận bàn phím của hệ thống widget.
+ *        Nhiệm vụ: Cập nhật cờ toàn cục g_inputEnabled.
+ */
 void SetInputEnabled(bool enabled) { g_inputEnabled = enabled; }
+
+/**
+ * @brief Chức năng: Đọc trạng thái cho phép nhận bàn phím hiện tại.
+ *        Nhiệm vụ: Trả về g_inputEnabled.
+ */
 bool InputEnabled() { return g_inputEnabled; }
+
+/**
+ * @brief Chức năng: Bật/tắt điều hướng focus bằng phím mũi tên.
+ *        Nhiệm vụ: Cập nhật cờ g_arrowNavEnabled.
+ */
 void SetArrowNavEnabled(bool enabled) { g_arrowNavEnabled = enabled; }
+
+/**
+ * @brief Chức năng: Kiểm tra có ô nhập TextBox nào đang được focus hay không.
+ *        Nhiệm vụ: Trả về true nếu frame hiện tại hoặc frame ngay trước đang focus TextBox.
+ */
 bool IsAnyTextBoxFocused() { return g_focusIsTextBox || g_prevFocusIsTextBox; }
+
+/**
+ * @brief Chức năng: Yêu cầu xóa sạch và khởi tạo lại tiêu điểm bàn phím.
+ *        Nhiệm vụ: Bật cờ g_requestResetFocus và đặt g_focusId về 0.
+ */
 void ResetFocus() {
     g_requestResetFocus = true;
     g_focusId = 0;
@@ -361,31 +440,55 @@ void ResetFocus() {
     g_prevFocusIsTextBox = false;
     g_pendingTextFocus = nullptr;
 }
+
+/**
+ * @brief Chức năng: Đánh dấu sự kiện kích hoạt Enter/Space trong frame này đã được tiêu thụ.
+ *        Nhiệm vụ: Đặt g_activateConsumed = true.
+ */
 void ConsumeActivation() { g_activateConsumed = true; }
 
+/**
+ * @brief Chức năng: Mở vùng cắt hình hiển thị Scissor Mode.
+ *        Nhiệm vụ: Lưu lại hình chữ nhật cắt g_clip và gọi BeginScissorMode của Raylib.
+ */
 void BeginClip(Rectangle r) {
     g_hasClip = true;
     g_clip = r;
     BeginScissorMode((int)r.x, (int)r.y, (int)r.width, (int)r.height);
 }
 
+/**
+ * @brief Chức năng: Đóng vùng cắt hình hiển thị Scissor Mode.
+ *        Nhiệm vụ: Gọi EndScissorMode và xóa ngữ cảnh cuộn hiện hành.
+ */
 void EndClip() {
     g_hasClip = false;
     g_activeScrollPtr = nullptr;
     EndScissorMode();
 }
 
-// Che do thuan ban phim: vo hieu hoa tuong tac chuot
+/**
+ * @brief Chức năng: Tắt hoàn toàn tương tác trỏ chuột trong ứng dụng.
+ *        Nhiệm vụ: Luôn trả về false theo thiết kế thuần bàn phím 100%.
+ */
 bool MouseIn(Rectangle r) {
     (void)r;
     return false;
 }
 
+/**
+ * @brief Chức năng: Kiểm tra một thẻ danh sách có đang được focus hay không.
+ *        Nhiệm vụ: So sánh mã băm của thẻ với g_focusId.
+ */
 bool IsItemFocused(Rectangle r, const string& tag) {
     unsigned int id = hashWidgetId("card", tag, r);
     return (g_focusId == id);
 }
 
+/**
+ * @brief Chức năng: Đăng ký và xử lý sự kiện chọn trên một thẻ/vùng tương tác bằng bàn phím.
+ *        Nhiệm vụ: Vẽ viền Focus Ring khi được chọn và trả về true khi nhấn Enter hoặc Space.
+ */
 bool Clicked(Rectangle r) {
     unsigned int id = hashWidgetId("card", "item", r);
     bool focused = registerFocusable(id, r, false, nullptr);
@@ -400,9 +503,13 @@ bool Clicked(Rectangle r) {
 }
 
 // =====================================================================
-// NUT BAM (FOCUS BAN PHIM + ENTER/SPACE)
+// NÚT BẤM (FOCUS BÀN PHÍM + ENTER/SPACE)
 // =====================================================================
 
+/**
+ * @brief Chức năng: Vẽ và xử lý tương tác bàn phím cho một nút bấm.
+ *        Nhiệm vụ: Chọn màu theo style, xử lý trạng thái disabled/focused/pressed và trả về true khi kích hoạt.
+ */
 bool Button(Rectangle r, const string& label, ButtonStyle style, bool disabled, float fontSize) {
     if (fontSize <= 0.0f) fontSize = S(16.0f);
     unsigned int id = hashWidgetId("btn", label, r);
@@ -448,9 +555,13 @@ bool Button(Rectangle r, const string& label, ButtonStyle style, bool disabled, 
 }
 
 // =====================================================================
-// O NHAP LIEU & CHECKBOX (100% BAN PHIM + HO TRO BO GO TIENG VIET)
+// Ô NHẬP LIỆU & CHECKBOX (100% BÀN PHÍM + HỖ TRỢ BỘ GÕ TIẾNG VIỆT)
 // =====================================================================
 
+/**
+ * @brief Chức năng: Đặt Focus bàn phím trực tiếp vào ô nhập sử dụng bộ đệm buf.
+ *        Nhiệm vụ: Lưu g_pendingTextFocus và đồng bộ các cờ focus văn bản.
+ */
 void FocusTextBox(char* buf) {
     g_pendingTextFocus = buf;
     g_focusId = hashTextBoxId(buf);
@@ -459,6 +570,10 @@ void FocusTextBox(char* buf) {
     g_prevFocusIsTextBox = true;
 }
 
+/**
+ * @brief Chức năng: Xóa trạng thái Focus hiện tại của hệ thống UI.
+ *        Nhiệm vụ: Đặt g_focusId = 0 và tắt các cờ focus ô nhập.
+ */
 void ClearFocus() {
     g_pendingTextFocus = nullptr;
     g_focusId = 0;
@@ -466,10 +581,19 @@ void ClearFocus() {
     g_prevFocusIsTextBox = false;
 }
 
+/**
+ * @brief Chức năng: Kiểm tra ô nhập ứng với bộ đệm buf có đang được Focus hay không.
+ *        Nhiệm vụ: Đối chiếu mã băm địa chỉ buf với g_focusId.
+ */
 bool IsFocused(const char* buf) {
     return buf != nullptr && g_focusId == hashTextBoxId(buf);
 }
 
+/**
+ * @brief Chức năng: Vẽ và xử lý nhập liệu cho ô TextBox (hỗ trợ tiếng Việt UniKey/EVKey, Ctrl+C/V/Backspace).
+ *        Nhiệm vụ: Xử lý toàn bộ hàng đợi phím Backspace trước GetCharPressed(), hiển thị dấu chấm nếu là mật khẩu
+ *        và trả về true khi người dùng nhấn Enter.
+ */
 bool TextBox(Rectangle r, char* buf, int bufSize, const string& placeholder,
              int flags, bool revealPassword, bool hasError, float fontSize) {
     if (fontSize <= 0.0f) fontSize = S(16.5f);
@@ -481,8 +605,6 @@ bool TextBox(Rectangle r, char* buf, int bufSize, const string& placeholder,
     if (focused && g_inputEnabled) {
         bool ctrl = IsKeyDown(KEY_LEFT_CONTROL) || IsKeyDown(KEY_RIGHT_CONTROL);
 
-        // 1. Xu ly toan bo hang doi phim Backspace / Enter TRUOC khi doc GetCharPressed()
-        //    Tuong thich 100% voi UniKey / EVKey (gui nhieu VK_BACK + ky tu Unicode cung frame)
         int bsCount = 0;
         int k = GetKeyPressed();
         while (k != 0) {
@@ -504,7 +626,6 @@ bool TextBox(Rectangle r, char* buf, int bufSize, const string& placeholder,
             }
         }
 
-        // 2. Nhan ky tu Unicode tu GetCharPressed()
         int len = (int)strlen(buf);
         int cp = GetCharPressed();
         while (cp > 0) {
@@ -524,7 +645,6 @@ bool TextBox(Rectangle r, char* buf, int bufSize, const string& placeholder,
             cp = GetCharPressed();
         }
 
-        // 3. Ho tro Ctrl+C & Ctrl+V
         if (ctrl && IsKeyPressed(KEY_C) && !(flags & TB_PASSWORD)) {
             SetClipboardText(buf);
         }
@@ -585,6 +705,10 @@ bool TextBox(Rectangle r, char* buf, int bufSize, const string& placeholder,
     return submitted;
 }
 
+/**
+ * @brief Chức năng: Vẽ hộp kiểm Checkbox và đổi trạng thái khi nhấn Enter/Space.
+ *        Nhiệm vụ: Hiển thị dấu tích xanh khi bật, khung focus khi đang chọn và trả về true khi đổi trạng thái.
+ */
 bool Checkbox(float x, float y, bool& checked, const string& label, float fontSize) {
     float sfs = S(fontSize);
     float boxSz = S(18.0f);
@@ -625,6 +749,10 @@ bool Checkbox(float x, float y, bool& checked, const string& label, float fontSi
 // CARD, BADGE, LEGEND DOT, PROGRESS BAR, SORT, TAB, SIDEBAR NAV
 // =====================================================================
 
+/**
+ * @brief Chức năng: Vẽ thẻ nền bo tròn có viền nhẹ và bóng đổ tùy chọn.
+ *        Nhiệm vụ: Tạo khung chứa nhất quán cho các khu vực giao diện.
+ */
 void Card(Rectangle r, float radius, Color bg, bool shadow) {
     float rad = S(radius);
     if (shadow) Shadow(r, rad, 1.0f);
@@ -632,11 +760,19 @@ void Card(Rectangle r, float radius, Color bg, bool shadow) {
     RoundRectLines(r, rad, 1.1f, BORDER_SOFT);
 }
 
+/**
+ * @brief Chức năng: Tính chiều rộng cần thiết của một Badge dựa theo nội dung và cỡ chữ.
+ *        Nhiệm vụ: Hỗ trợ tính tọa độ căn lề trước khi vẽ Badge.
+ */
 float BadgeWidth(const string& text, float fontSize) {
     if (fontSize <= 0.0f) fontSize = S(14.5f);
     return TextWidth(text, fontSize, BOLD) + S(22.0f);
 }
 
+/**
+ * @brief Chức năng: Vẽ nhãn trạng thái bo tròn hoàn toàn ở tọa độ (x, y).
+ *        Nhiệm vụ: Hiển thị trạng thái màu sắc nổi bật và trả về tổng chiều rộng kèm lề phải.
+ */
 float Badge(float x, float y, const string& text, Color fg, Color bg, float fontSize) {
     if (fontSize <= 0.0f) fontSize = S(14.5f);
     float w = BadgeWidth(text, fontSize);
@@ -647,6 +783,10 @@ float Badge(float x, float y, const string& text, Color fg, Color bg, float font
     return w + S(8.0f);
 }
 
+/**
+ * @brief Chức năng: Vẽ chấm tròn màu và chữ chú thích trên cùng một dòng.
+ *        Nhiệm vụ: Minh họa chú thích mã màu trạng thái và trả về bước dịch ngang kế tiếp.
+ */
 float LegendDot(float x, float y, Color dotColor, const string& label, float fontSize) {
     float sfs = S(fontSize);
     float r = S(5.5f);
@@ -655,6 +795,10 @@ float LegendDot(float x, float y, Color dotColor, const string& label, float fon
     return 2.0f * r + S(6.0f) + TextWidth(label, sfs, REGULAR) + S(18.0f);
 }
 
+/**
+ * @brief Chức năng: Vẽ thanh tiến trình theo tỷ lệ t trong đoạn [0, 1].
+ *        Nhiệm vụ: Vẽ nền bg và thanh lấp đầy fill bo tròn hai đầu.
+ */
 void ProgressBar(Rectangle r, float t, Color fill, Color bg) {
     if (t < 0.0f) t = 0.0f;
     if (t > 1.0f) t = 1.0f;
@@ -665,11 +809,19 @@ void ProgressBar(Rectangle r, float t, Color fill, Color bg) {
     }
 }
 
+/**
+ * @brief Chức năng: Vẽ tam giác hai mặt tránh lỗi ẩn mặt do thứ tự đỉnh (winding order).
+ *        Nhiệm vụ: Hỗ trợ vẽ mũi tên sắp xếp rõ nét ở mọi chiều.
+ */
 static void triangle(Vector2 a, Vector2 b, Vector2 c, Color col) {
     DrawTriangle(a, b, c, col);
     DrawTriangle(a, c, b, col);
 }
 
+/**
+ * @brief Chức năng: Vẽ biểu tượng mũi tên chỉ trạng thái sắp xếp (tăng / giảm / chưa sắp xếp).
+ *        Nhiệm vụ: Hiển thị tam giác hướng lên, xuống hoặc cặp tam giác mờ tại (cx, cy).
+ */
 void SortArrow(float cx, float cy, int state, Color c) {
     float k = Scale();
     if (state > 0) {
@@ -683,6 +835,10 @@ void SortArrow(float cx, float cy, int state, Color c) {
     }
 }
 
+/**
+ * @brief Chức năng: Vẽ nút sắp xếp kèm biểu tượng hướng sắp xếp và xử lý kích hoạt bàn phím.
+ *        Nhiệm vụ: Làm nổi bật khi đang hoạt động hoặc focus, trả về true khi nhấn Enter/Space.
+ */
 bool SortButton(Rectangle r, const string& label, int state) {
     unsigned int id = hashWidgetId("sort", label, r);
     bool focused = registerFocusable(id, r, false, nullptr);
@@ -708,6 +864,10 @@ bool SortButton(Rectangle r, const string& label, int state) {
     return false;
 }
 
+/**
+ * @brief Chức năng: Vẽ nút chuyển thẻ Tab có thanh gạch dưới khi đang chọn.
+ *        Nhiệm vụ: Hỗ trợ chuyển đổi nhóm hiển thị bằng bàn phím.
+ */
 bool TabButton(Rectangle r, const string& label, bool selected) {
     unsigned int id = hashWidgetId("tab", label, r);
     bool focused = registerFocusable(id, r, false, nullptr);
@@ -725,6 +885,10 @@ bool TabButton(Rectangle r, const string& label, bool selected) {
     return false;
 }
 
+/**
+ * @brief Chức năng: Vẽ mục điều hướng trên Sidebar nền tối.
+ *        Nhiệm vụ: Tô nền xanh chủ đạo khi đang chọn, vẽ khung vàng khi focus và trả về true khi kích hoạt.
+ */
 bool NavItem(Rectangle r, const string& label, bool selected) {
     unsigned int id = hashWidgetId("nav", label, r);
     bool focused = registerFocusable(id, r, false, nullptr);
@@ -743,11 +907,14 @@ bool NavItem(Rectangle r, const string& label, bool selected) {
     return false;
 }
 
+/**
+ * @brief Chức năng: Xử lý cuộn dọc bằng bàn phím và vẽ thanh trượt Scrollbar cho khung nhìn view.
+ *        Nhiệm vụ: Tiếp nhận PgUp/PgDn/Ctrl+Up/Ctrl+Down/Home/End, kẹp scroll vào [0, maxScroll] và lưu ngữ cảnh tự cuộn.
+ */
 void ScrollArea(Rectangle view, float contentHeight, float& scroll) {
     float maxScroll = contentHeight - view.height;
     if (maxScroll < 0.0f) maxScroll = 0.0f;
 
-    // Dieu khien cuon bang ban phim (PgUp / PgDn / Home / End / Ctrl+Up / Ctrl+Down)
     if (g_inputEnabled) {
         float pageStep = fmaxf(S(140.0f), view.height * 0.65f);
         bool ctrl = IsKeyDown(KEY_LEFT_CONTROL) || IsKeyDown(KEY_RIGHT_CONTROL);
@@ -762,7 +929,6 @@ void ScrollArea(Rectangle view, float contentHeight, float& scroll) {
     if (scroll < 0.0f) scroll = 0.0f;
     if (scroll > maxScroll) scroll = maxScroll;
 
-    // Luu ngu canh scroll de BeginClip + FocusNode tu dong cuon theo phim mui ten
     g_activeScrollPtr = &scroll;
     g_activeScrollView = view;
     g_activeScrollMax = maxScroll;
@@ -778,6 +944,10 @@ void ScrollArea(Rectangle view, float contentHeight, float& scroll) {
     }
 }
 
+/**
+ * @brief Chức năng: Vẽ nhãn trường nhập liệu kèm ký hiệu '*' đỏ nếu bắt buộc.
+ *        Nhiệm vụ: Chuẩn hóa kiểu chữ tiêu đề các ô nhập trên toàn bộ biểu mẫu.
+ */
 void FieldLabel(float x, float y, const string& label, bool required) {
     float fs = S(15.5f);
     Text(label, x, y, fs, TEXT, BOLD);
@@ -786,18 +956,30 @@ void FieldLabel(float x, float y, const string& label, bool required) {
     }
 }
 
+/**
+ * @brief Chức năng: Vẽ thông báo lỗi kiểm tra hợp lệ phía dưới ô nhập liệu.
+ *        Nhiệm vụ: Chỉ vẽ khi chuỗi error không rỗng với màu DANGER nổi bật.
+ */
 void FieldError(float x, float y, const string& error) {
     if (!error.empty()) Text(error, x, y, S(14.0f), DANGER, BOLD);
 }
 
 // =====================================================================
-// THANH HUONG DAN PHIM TAT O DAY MAN HINH
+// THANH HƯỚNG DẪN PHÍM TẮT Ở ĐÁY MÀN HÌNH
 // =====================================================================
 
+/**
+ * @brief Chức năng: Tính chiều cao thực tế của thanh hướng dẫn phím tắt ở đáy cửa sổ.
+ *        Nhiệm vụ: Trả về S(28.0f).
+ */
 float HelpBarHeight() {
     return S(28.0f);
 }
 
+/**
+ * @brief Chức năng: Vẽ thanh hướng dẫn phím tắt cố định dọc theo cạnh dưới cửa sổ.
+ *        Nhiệm vụ: Hiển thị chuỗi hướng dẫn text căn giữa trên nền tối tương phản cao.
+ */
 void DrawHelpBar(const string& text) {
     float sw = (float)GetScreenWidth();
     float sh = (float)GetScreenHeight();
@@ -810,13 +992,21 @@ void DrawHelpBar(const string& text) {
 }
 
 // =====================================================================
-// HOP THOAI (MODAL / XAC NHAN)
+// HỘP THOẠI (MODAL / XÁC NHẬN)
 // =====================================================================
 
+/**
+ * @brief Chức năng: Phủ lớp màn tối bán trong suốt lên toàn màn hình.
+ *        Nhiệm vụ: Làm nổi bật hộp thoại Modal đang mở ở lớp trên cùng.
+ */
 void Backdrop() {
     DrawRectangle(0, 0, GetScreenWidth(), GetScreenHeight(), Color{ 15, 23, 42, 155 });
 }
 
+/**
+ * @brief Chức năng: Vẽ khung hộp thoại Modal căn giữa màn hình kèm thanh nhấn màu và tiêu đề.
+ *        Nhiệm vụ: Tính khung nội dung hợp lệ (không tràn cửa sổ) và trả về vùng vẽ bên trong.
+ */
 Rectangle ModalPanel(const string& title, float w, float h, Color accent) {
     float sw = (float)GetScreenWidth();
     float sh = (float)GetScreenHeight();
@@ -834,6 +1024,10 @@ Rectangle ModalPanel(const string& title, float w, float h, Color accent) {
     return Rectangle{ r.x + S(28), r.y + headH + S(16), r.width - S(56), r.height - headH - S(38) };
 }
 
+/**
+ * @brief Chức năng: Hiển thị hộp thoại xác nhận với tiêu đề, thông điệp ngắt dòng tự động và 2 nút hành động.
+ *        Nhiệm vụ: Trả về 1 nếu xác nhận, 2 nếu hủy/nhấn Esc, 0 nếu chưa chọn.
+ */
 int Dialog(const string& title, const string& message, const string& okLabel,
            const string& cancelLabel, bool danger) {
     float w = S(500.0f);
@@ -855,9 +1049,13 @@ int Dialog(const string& title, const string& message, const string& okLabel,
 }
 
 // =====================================================================
-// BANG DU LIEU (HEADER DAM, DONG XEN KE, CUON BAN PHIM)
+// BẢNG DỮ LIỆU (HEADER ĐẬM, DÒNG XEN KẼ, CẮT TỈA VÙNG NHÌN O(k))
 // =====================================================================
 
+/**
+ * @brief Chức năng: Khởi tạo bảng dữ liệu và tính kích thước/vị trí từng cột theo trọng số.
+ *        Nhiệm vụ: Chuẩn bị mảng colX, colW cho tối đa 16 cột trước khi gọi Table::Begin.
+ */
 Table::Table(Rectangle a, const TableColumn* c, int n, float rh)
     : area(a), cols(c), nCols(n > 16 ? 16 : n), rowH(rh), headerH(S(48.0f)),
       sortCol(-1), sortState(0), rowCount(0), firstRow(0), lastRow(-1),
@@ -876,11 +1074,19 @@ Table::Table(Rectangle a, const TableColumn* c, int n, float rh)
     }
 }
 
+/**
+ * @brief Chức năng: Thiết lập cột đang hiển thị mũi tên sắp xếp.
+ *        Nhiệm vụ: Lưu sortCol và sortState để vẽ mũi tên trên tiêu đề cột trong Table::Begin.
+ */
 void Table::SetSortIndicator(int col, int state) {
     sortCol = col;
     sortState = state;
 }
 
+/**
+ * @brief Chức năng: Vẽ khung bảng, tiêu đề cột, xử lý cuộn và tính phạm vi dòng hiển thị (Viewport Culling).
+ *        Nhiệm vụ: Vẽ nền xen kẽ chỉ cho các dòng nằm trong [firstRow, lastRow] đạt độ phức tạp O(k).
+ */
 void Table::Begin(int rows, float& scroll) {
     rowCount = rows;
     scrollPtr = &scroll;
@@ -905,7 +1111,6 @@ void Table::Begin(int rows, float& scroll) {
     ScrollArea(body, (float)rowCount * rowH + 8.0f, scroll);
     BeginClip(Rectangle{ body.x, body.y, body.width - S(8.0f), body.height });
 
-    // O(k) Viewport Culling (+1 dong dem tren/duoi de phim mui ten Up/Down cuon muot sang dong ke tiep)
     if (rowCount > 0 && rowH > 0.0f) {
         firstRow = (int)floorf((scroll - 4.0f - rowH) / rowH) - 1;
         if (firstRow < 0) firstRow = 0;
@@ -925,10 +1130,18 @@ void Table::Begin(int rows, float& scroll) {
     }
 }
 
+/**
+ * @brief Chức năng: Kiểm tra dòng thứ row có đang hiển thị trên khung nhìn bảng hay không.
+ *        Nhiệm vụ: Trả về true nếu row thuộc đoạn [firstRow, lastRow].
+ */
 bool Table::IsRowVisible(int row) const {
     return row >= firstRow && row <= lastRow;
 }
 
+/**
+ * @brief Chức năng: Tính khung tọa độ màn hình của một ô dữ liệu (row, col).
+ *        Nhiệm vụ: Trừ độ lệch cuộn hiện tại để trả về vị trí vẽ chính xác của ô.
+ */
 Rectangle Table::CellRect(int row, int col) const {
     float s = scrollPtr ? *scrollPtr : 0.0f;
     if (col < 0) col = 0;
@@ -936,6 +1149,10 @@ Rectangle Table::CellRect(int row, int col) const {
     return Rectangle{ colX[col], body.y + 4.0f + row * rowH - s, colW[col], rowH };
 }
 
+/**
+ * @brief Chức năng: Vẽ văn bản vào một ô bảng dữ liệu (row, col).
+ *        Nhiệm vụ: Bỏ qua nếu dòng ngoài khung nhìn, cắt gọn chữ vừa cột và căn lề theo cấu hình.
+ */
 void Table::Cell(int row, int col, const string& text, Color c, FontWeight w, float fs) {
     if (!IsRowVisible(row)) return;
     float sfs = S(fs);
@@ -946,20 +1163,36 @@ void Table::Cell(int row, int col, const string& text, Color c, FontWeight w, fl
     else Text(t, cr.x, ty, sfs, c, w);
 }
 
+/**
+ * @brief Chức năng: Vẽ thông điệp trạng thái trống căn giữa trong thân bảng.
+ *        Nhiệm vụ: Thông báo khi danh sách rỗng hoặc không tìm thấy bản ghi khớp bộ lọc.
+ */
 void Table::EmptyMessage(const string& msg) {
     TextCenteredIn(msg, Rectangle{ body.x, body.y, body.width, fminf(body.height, S(140.0f)) }, S(17.0f), TEXT_SECONDARY, BOLD);
 }
 
+/**
+ * @brief Chức năng: Kết thúc phiên vẽ thân bảng dữ liệu.
+ *        Nhiệm vụ: Đóng vùng cắt hình EndClip().
+ */
 void Table::End() {
     EndClip();
 }
 
 // =====================================================================
-// THONG BAO TOAST (HANG DOI VONG MYQUEUE<TOASTITEM> - FIFO O(1))
+// THÔNG BÁO TOAST (HÀNG ĐỢI VÒNG MYQUEUE<TOASTITEM> - FIFO O(1))
 // =====================================================================
 
+/**
+ * @brief Chức năng: Khởi tạo bộ quản lý thông báo Toast ở trạng thái nghỉ.
+ *        Nhiệm vụ: Đặt active = false và cấu hình mục mặc định.
+ */
 ToastManager::ToastManager() : current{ "", TOAST_INFO, 3.8 }, startTime(0.0), active(false) {}
 
+/**
+ * @brief Chức năng: Yêu cầu hiển thị một thông báo nổi Toast mới.
+ *        Nhiệm vụ: Hiển thị ngay nếu đang rảnh, làm mới thời gian nếu trùng nội dung, hoặc đưa vào MyQueue tối đa 4 mục.
+ */
 void ToastManager::Show(const string& msg, ToastType t, double dur) {
     ToastItem item = { msg, t, dur };
     if (!active && queue.empty()) {
@@ -976,6 +1209,10 @@ void ToastManager::Show(const string& msg, ToastType t, double dur) {
     }
 }
 
+/**
+ * @brief Chức năng: Vẽ thông báo Toast đang hoạt động ở góc dưới bên phải cửa sổ.
+ *        Nhiệm vụ: Tính hiệu ứng mờ dần ở 0.4 giây cuối và tự động lấy thông báo kế tiếp từ hàng đợi FIFO.
+ */
 void ToastManager::Draw() {
     if (!active) {
         if (queue.dequeue(current)) {

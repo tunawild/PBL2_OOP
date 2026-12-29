@@ -1,0 +1,92 @@
+\begin{titlepage}
+\thispagestyle{empty}
+\begin{tikzpicture}[remember picture, overlay]
+    % Toa do 4 goc khung bia theo quy chuan
+    \coordinate (coverNW) at ($(current page.north west) + (2.8cm, -1.6cm)$);
+    \coordinate (coverNE) at ($(current page.north east) + (-1.6cm, -1.6cm)$);
+    \coordinate (coverSW) at ($(current page.south west) + (2.8cm, 1.6cm)$);
+    \coordinate (coverSE) at ($(current page.south east) + (-1.6cm, 1.6cm)$);
+
+    % 1. Vien den ngoai 0.8pt
+    \draw[line width=0.8pt, black] (coverNW) rectangle (coverSE);
+
+    % 2. Vien xanh chinh 5pt, blue!80!black, thut vao 0.27cm
+    \draw[line width=5pt, blue!80!black]
+        ($(coverNW) + (0.27cm, -0.27cm)$) rectangle ($(coverSE) + (-0.27cm, 0.27cm)$);
+
+    % 3. Vien den trong 0.7pt, thut vao 0.41cm
+    \draw[line width=0.7pt, black]
+        ($(coverNW) + (0.41cm, -0.41cm)$) rectangle ($(coverSE) + (-0.41cm, 0.41cm)$);
+
+    % 4. Hoa tiet 2 o vuong long nhau (1pt black) o ca 4 goc khung
+    % Goc tren-trai (NW)
+    \filldraw[fill=white, draw=black, line width=1pt]
+        (coverNW) rectangle ($(coverNW) + (0.41cm, -0.41cm)$);
+    \draw[line width=1pt, black]
+        ($(coverNW) + (0.11cm, -0.11cm)$) rectangle ($(coverNW) + (0.30cm, -0.30cm)$);
+
+    % Goc tren-phai (NE)
+    \filldraw[fill=white, draw=black, line width=1pt]
+        (coverNE) rectangle ($(coverNE) + (-0.41cm, -0.41cm)$);
+    \draw[line width=1pt, black]
+        ($(coverNE) + (-0.11cm, -0.11cm)$) rectangle ($(coverNE) + (-0.30cm, -0.30cm)$);
+
+    % Goc duoi-trai (SW)
+    \filldraw[fill=white, draw=black, line width=1pt]
+        (coverSW) rectangle ($(coverSW) + (0.41cm, 0.41cm)$);
+    \draw[line width=1pt, black]
+        ($(coverSW) + (0.11cm, 0.11cm)$) rectangle ($(coverSW) + (0.30cm, 0.30cm)$);
+
+    % Goc duoi-phai (SE)
+    \filldraw[fill=white, draw=black, line width=1pt]
+        (coverSE) rectangle ($(coverSE) + (-0.41cm, 0.41cm)$);
+    \draw[line width=1pt, black]
+        ($(coverSE) + (-0.11cm, 0.11cm)$) rectangle ($(coverSE) + (-0.30cm, 0.30cm)$);
+
+    % Truc giua ngang cua khung bia
+    \coordinate (midTop) at ($(coverNW)!0.5!(coverNE)$);
+    \coordinate (midBot) at ($(coverSW)!0.5!(coverSE)$);
+
+    % Phan dau trang: Ten truong, Khoa, ---o0o--- va Logo Khoa CNTT
+    \node[anchor=north, align=center, inner sep=0pt] at ($(midTop) + (0, -1.15cm)$) {%
+        \begin{minipage}{14.4cm}
+            \centering
+            {\fontsize{15pt}{19pt}\selectfont\bfseries ĐẠI HỌC ĐÀ NẴNG}\\[3pt]
+            {\fontsize{15pt}{19pt}\selectfont\bfseries ĐẠI HỌC BÁCH KHOA}\\[4pt]
+            {\fontsize{16pt}{20pt}\selectfont\bfseries KHOA CÔNG NGHỆ THÔNG TIN}\\[6pt]
+            {\fontsize{12pt}{15pt}\selectfont\bfseries --- o0o ---}\\[18pt]
+            \includegraphics[width=2.8cm]{images/logo_it.png}
+        \end{minipage}%
+    };
+
+    % Phan giua trang: Ten hoc phan & Ten de tai
+    \node[anchor=center, align=center, inner sep=0pt] at ($(midTop)!0.48!(midBot)$) {%
+        \begin{minipage}{14.4cm}
+            \centering
+            \resizebox{14.4cm}{!}{\textbf{PBL2: DỰ ÁN CƠ SỞ LẬP TRÌNH}}\\[24pt]
+            {\fontsize{18pt}{25pt}\selectfont\bfseries
+                Đề tài: HỆ THỐNG QUẢN LÝ TRẠM SẠC\\[4pt]
+                VÀ TỦ ĐỔI PIN XE ĐIỆN (EVC BÁCH KHOA)
+            }
+        \end{minipage}%
+    };
+
+    % Khoi thong tin sinh vien & GVHD (14.4cm, 12pt dam, tabular 4 cot thang hang tuyet doi)
+    \node[anchor=center, align=left, inner sep=0pt] at ($(midTop)!0.75!(midBot)$) {%
+        \begin{minipage}{14.4cm}
+            \fontsize{12pt}{18pt}\selectfont\bfseries
+            SINH VIÊN THỰC HIỆN:\\[6pt]
+            \hspace*{0.35cm}\begin{tabular}{@{}l@{\hspace{0.45cm}}l@{\hspace{0.70cm}}l@{\hspace{0.55cm}}l@{}}
+                Sinh viên 1: & Trần Tuấn Phong & -- LỚP: 25T\_DT4 & -- NHÓM: 7 \\[4pt]
+                Sinh viên 2: & Lê Văn Thiện    & -- LỚP: 25T\_DT2 & -- NHÓM: 7
+            \end{tabular}\\[14pt]
+            GIẢNG VIÊN HƯỚNG DẪN: TS. Trương Ngọc Châu
+        \end{minipage}%
+    };
+
+    % Chan bia
+    \node[anchor=south, align=center, inner sep=0pt] at ($(midBot) + (0, 1.10cm)$) {%
+        {\fontsize{13pt}{16pt}\selectfont\bfseries Đà Nẵng, 12-2026}%
+    };
+\end{tikzpicture}
+\end{titlepage}

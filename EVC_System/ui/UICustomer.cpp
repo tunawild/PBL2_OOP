@@ -1,4 +1,5 @@
-#include "UI.h"
+#include "UICustomer.h"
+#include "UIMap.h"
 #include <cstring>
 #include <algorithm>
 #include <ctime>
@@ -9,9 +10,134 @@ using namespace std;
 using namespace Theme;
 using namespace UIHelpers;
 
+// =====================================================================
+// CÀI ĐẶT CÁC LỚP MÀN HÌNH ĐA HÌNH CỦA PHÂN HỆ KHÁCH HÀNG (ISCREEN)
+// =====================================================================
 
-void AppUI::DrawCustomerMenu() {
-    Customer* c = (Customer*)um.getLoggedInUser();
+/**
+ * @brief Chức năng: Khởi tạo màn hình Menu chính của Khách hàng.
+ *        Nhiệm vụ: Lưu tham chiếu AppUI để xử lý chuyển tab và vẽ nội dung.
+ */
+CustomerMenuScreen::CustomerMenuScreen(AppUI& a) : app(a) {}
+
+/**
+ * @brief Chức năng: Vẽ giao diện Menu chính của Khách hàng.
+ *        Nhiệm vụ: Chuyển tiếp tới UICustomer::DrawMenu(app).
+ */
+void CustomerMenuScreen::draw() {
+    UICustomer::DrawMenu(app);
+}
+
+/**
+ * @brief Chức năng: Kiểm tra khách hàng có đang ở tab Bản đồ (tab 3) hay không.
+ *        Nhiệm vụ: Trả về true nếu customerTab == 3 để kích hoạt điều khiển bản đồ.
+ */
+bool CustomerMenuScreen::usesMapKeyboard() const {
+    return app.customerTab == 3;
+}
+
+/**
+ * @brief Chức năng: Xử lý phím tắt F1-F4 chuyển tab và F10 Đăng xuất cho Khách hàng.
+ *        Nhiệm vụ: Chuyển đúng tab dịch vụ, xóa thông báo cũ và nạp hồ sơ khi mở tab Tài khoản.
+ */
+void CustomerMenuScreen::handleShortcuts() {
+    auto switchTab = [&](int tabIdx) {
+        app.customerTab = tabIdx;
+        app.customerErrorMsg = "";
+        app.customerSuccessMsg = "";
+        if (tabIdx == 2) app.loadCustomerProfileFields((Customer*)app.um.getLoggedInUser());
+        UI::ResetFocus();
+    };
+    if (IsKeyPressed(KEY_F1)) switchTab(0);
+    else if (IsKeyPressed(KEY_F2)) switchTab(3);
+    else if (IsKeyPressed(KEY_F3)) switchTab(1);
+    else if (IsKeyPressed(KEY_F4)) switchTab(2);
+    else if (IsKeyPressed(KEY_F10)) {
+        app.AskConfirm(AppUI::CONFIRM_LOGOUT, "Xác nhận đăng xuất",
+                       "Bạn có chắc chắn muốn đăng xuất khỏi tài khoản Khách hàng không?",
+                       "Đăng xuất");
+    }
+}
+
+/**
+ * @brief Chức năng: Cung cấp chuỗi hướng dẫn phím tắt theo ngữ cảnh tab hiện tại của Khách hàng.
+ *        Nhiệm vụ: Trả về hướng dẫn điều khiển bản đồ khi ở tab 3 hoặc phím điều hướng chuẩn ở các tab còn lại.
+ */
+string CustomerMenuScreen::getHelpText() const {
+    if (app.customerTab == 3) {
+        return (app.mapPickMode != MAP_PICK_NONE)
+            ? "↑↓←→ / WASD: Di chuyển tâm ngắm  •  +/-: Zoom  •  Enter / Space: Đặt vị trí xuất phát  •  Esc: Hủy"
+            : "WASD: Di chuyển bản đồ  •  +/-: Zoom  •  [/]: Đổi trạm  •  P: Đặt vị trí  •  N: Gần nhất";
+    }
+    return "↑↓←→ / Tab: Di chuyển  •  Enter/Space: Chọn  •  PgUp/PgDn: Cuộn  •  F1-F4: Chuyển mục  •  F10: Đăng xuất";
+}
+
+/**
+ * @brief Chức năng: Khởi tạo màn hình Đang sạc trực tiếp của Khách hàng.
+ *        Nhiệm vụ: Lưu tham chiếu AppUI.
+ */
+CustomerChargingScreen::CustomerChargingScreen(AppUI& a) : app(a) {}
+
+/**
+ * @brief Chức năng: Vẽ màn hình Đang sạc trực tiếp.
+ *        Nhiệm vụ: Chuyển tiếp tới UICustomer::DrawCharging(app).
+ */
+void CustomerChargingScreen::draw() {
+    UICustomer::DrawCharging(app);
+}
+
+/**
+ * @brief Chức năng: Cung cấp gợi ý phím tắt khi xe đang sạc.
+ *        Nhiệm vụ: Hướng dẫn nhấn Enter / Space để dừng sạc và thanh toán.
+ */
+string CustomerChargingScreen::getHelpText() const {
+    return "Enter / Space: Dừng sạc & Thanh toán";
+}
+
+/**
+ * @brief Chức năng: Khởi tạo màn hình Biên lai hóa đơn điện tử.
+ *        Nhiệm vụ: Lưu tham chiếu AppUI.
+ */
+CustomerReceiptScreen::CustomerReceiptScreen(AppUI& a) : app(a) {}
+
+/**
+ * @brief Chức năng: Vẽ màn hình Biên lai hóa đơn.
+ *        Nhiệm vụ: Chuyển tiếp tới UICustomer::DrawReceipt(app).
+ */
+void CustomerReceiptScreen::draw() {
+    UICustomer::DrawReceipt(app);
+}
+
+/**
+ * @brief Chức năng: Xử lý phím Esc thoát màn hình Biên lai.
+ *        Nhiệm vụ: Đưa khách hàng về STATE_CUSTOMER_MENU và đặt lại Focus.
+ */
+void CustomerReceiptScreen::handleShortcuts() {
+    if (IsKeyPressed(KEY_ESCAPE)) {
+        app.currentState = STATE_CUSTOMER_MENU;
+        UI::ResetFocus();
+    }
+}
+
+/**
+ * @brief Chức năng: Cung cấp gợi ý phím tắt cho màn hình Biên lai.
+ *        Nhiệm vụ: Hiển thị hướng dẫn quay lại trang chính bằng Enter / Space / Esc.
+ */
+string CustomerReceiptScreen::getHelpText() const {
+    return "Enter / Space / Esc: Quay lại trang chính";
+}
+
+// =====================================================================
+// BỘ KẾT XUẤT GIAO DIỆN KHÁCH HÀNG (UI CUSTOMER)
+// =====================================================================
+
+/**
+ * @brief Chức năng: Vẽ và xử lý tương tác cho màn hình chính 4 tab của Khách hàng.
+ *        Nhiệm vụ: Hiển thị Sidebar, Header, 3 thẻ thông tin phương tiện/pin/ví và xử lý
+ *        từng tab: Sạc điện & Đổi pin, Bản đồ & Chỉ đường, Lịch sử hóa đơn và Hồ sơ/Đổi mật khẩu.
+ */
+void UICustomer::DrawMenu(AppUI& app) {
+    Customer* c = (Customer*)app.um.getLoggedInUser();
     if (!c) return;
 
     float screenW = (float)GetScreenWidth();
@@ -19,7 +145,7 @@ void AppUI::DrawCustomerMenu() {
     float sideW = S(SIDEBAR_W);
     float headerH = S(HEADER_H);
 
-    // --- Sidebar Khach hang (dong bo phong cach voi Admin) ---
+    // --- Sidebar Khách hàng ---
     DrawRectangle(0, 0, (int)sideW, (int)screenH, SIDEBAR);
     Theme::Text("EVC BÁCH KHOA", S(22.0f), S(24.0f), S(20.0f), WHITE, BOLD);
     Theme::Text("Cổng dịch vụ Khách hàng", S(22.0f), S(50.0f), S(13.0f), Color{ 120, 138, 165, 255 }, REGULAR);
@@ -30,35 +156,35 @@ void AppUI::DrawCustomerMenu() {
     float navGap = S(8.0f);
     float padX = S(16.0f);
 
-    if (UI::NavItem(Rectangle{ padX, navY, sideW - 2.0f * padX, navH }, "Trạm sạc & Đổi pin", customerTab == 0)) {
-        customerTab = 0;
-        customerErrorMsg = "";
-        customerSuccessMsg = "";
+    if (UI::NavItem(Rectangle{ padX, navY, sideW - 2.0f * padX, navH }, "Trạm sạc & Đổi pin", app.customerTab == 0)) {
+        app.customerTab = 0;
+        app.customerErrorMsg = "";
+        app.customerSuccessMsg = "";
     }
     navY += navH + navGap;
 
-    if (UI::NavItem(Rectangle{ padX, navY, sideW - 2.0f * padX, navH }, "Bản đồ & Chỉ đường", customerTab == 3)) {
-        customerTab = 3;
-        customerErrorMsg = "";
-        customerSuccessMsg = "";
+    if (UI::NavItem(Rectangle{ padX, navY, sideW - 2.0f * padX, navH }, "Bản đồ & Chỉ đường", app.customerTab == 3)) {
+        app.customerTab = 3;
+        app.customerErrorMsg = "";
+        app.customerSuccessMsg = "";
     }
     navY += navH + navGap;
 
-    if (UI::NavItem(Rectangle{ padX, navY, sideW - 2.0f * padX, navH }, "Lịch sử hóa đơn", customerTab == 1)) {
-        customerTab = 1;
-        customerErrorMsg = "";
-        customerSuccessMsg = "";
+    if (UI::NavItem(Rectangle{ padX, navY, sideW - 2.0f * padX, navH }, "Lịch sử hóa đơn", app.customerTab == 1)) {
+        app.customerTab = 1;
+        app.customerErrorMsg = "";
+        app.customerSuccessMsg = "";
     }
     navY += navH + navGap;
 
-    if (UI::NavItem(Rectangle{ padX, navY, sideW - 2.0f * padX, navH }, "Tài khoản & Xe", customerTab == 2)) {
-        customerTab = 2;
-        customerErrorMsg = "";
-        customerSuccessMsg = "";
-        loadCustomerProfileFields(c);
+    if (UI::NavItem(Rectangle{ padX, navY, sideW - 2.0f * padX, navH }, "Tài khoản & Xe", app.customerTab == 2)) {
+        app.customerTab = 2;
+        app.customerErrorMsg = "";
+        app.customerSuccessMsg = "";
+        app.loadCustomerProfileFields(c);
     }
 
-    // --- Header Khach hang ---
+    // --- Header Khách hàng ---
     float startX = sideW;
     float headerW = screenW - startX;
     DrawRectangle((int)startX, 0, (int)headerW, (int)headerH, SURFACE);
@@ -70,7 +196,7 @@ void AppUI::DrawCustomerMenu() {
         "Tài khoản & Phương tiện",
         "Bản đồ trạm sạc Đà Nẵng"
     };
-    int safeTab = (customerTab >= 0 && customerTab < 4) ? customerTab : 0;
+    int safeTab = (app.customerTab >= 0 && app.customerTab < 4) ? app.customerTab : 0;
     Theme::Text(tabTitles[safeTab], startX + S(28.0f), (headerH - S(23.0f)) / 2.0f - 1.0f, S(23.0f), TEXT, BOLD);
 
     float rightEdge = screenW - S(28.0f);
@@ -78,9 +204,9 @@ void AppUI::DrawCustomerMenu() {
     float btnH = S(38.0f);
     Rectangle logoutBtn = { rightEdge - btnW, (headerH - btnH) / 2.0f, btnW, btnH };
     if (UI::Button(logoutBtn, "Đăng xuất", UI::BTN_SECONDARY, false, S(15.5f))) {
-        AskConfirm(CONFIRM_LOGOUT, "Xác nhận đăng xuất",
-                   "Bạn có chắc chắn muốn đăng xuất khỏi tài khoản Khách hàng không?",
-                   "Đăng xuất");
+        app.AskConfirm(AppUI::CONFIRM_LOGOUT, "Xác nhận đăng xuất",
+                       "Bạn có chắc chắn muốn đăng xuất khỏi tài khoản Khách hàng không?",
+                       "Đăng xuất");
     }
 
     string roleStr = c->getVehicleTypeName();
@@ -93,19 +219,18 @@ void AppUI::DrawCustomerMenu() {
 
     Theme::TextRightAligned(c->getName(), badgeX - S(12.0f), (headerH - S(16.5f)) / 2.0f - 1.0f, S(16.5f), TEXT, BOLD);
 
-    // --- Khu vuc noi dung chinh ---
+    // --- Khu vực nội dung chính ---
     float contentX = sideW + S(26.0f);
     float contentW = screenW - contentX - S(26.0f);
     float contentTopY = headerH + S(18.0f);
 
-    // Tab 3 (Ban do & Chi duong): Danh toan bo khong gian cho ban do tuong tac
-    if (customerTab == 3) {
+    if (app.customerTab == 3) {
         Rectangle mapPanelArea = { contentX, contentTopY, contentW, screenH - contentTopY - S(16.0f) };
-        DrawStationMapPanel(mapPanelArea, false);
+        UIMap::DrawStationMapPanel(app, mapPanelArea, false);
         return;
     }
 
-    // 3 Card Thong tin nhanh cua Khach hang (Phuong tien, Muc pin, So du vi)
+    // 3 thẻ thông tin nhanh của khách hàng
     float sGap = S(18.0f);
     float sCardW = (contentW - 2.0f * sGap) / 3.0f;
     float sCardH = S(92.0f);
@@ -129,50 +254,48 @@ void AppUI::DrawCustomerMenu() {
 
     contentTopY += sCardH + S(18.0f);
 
-    if (!customerErrorMsg.empty()) {
+    if (!app.customerErrorMsg.empty()) {
         Rectangle banner = { contentX, contentTopY, contentW, S(40.0f) };
         Theme::RoundRect(banner, S(8.0f), DANGER_SOFT);
         Theme::RoundRectLines(banner, S(8.0f), 1.2f, DANGER);
-        Theme::Text(customerErrorMsg, contentX + S(16.0f), contentTopY + S(11.0f), S(15.5f), DANGER, BOLD);
+        Theme::Text(app.customerErrorMsg, contentX + S(16.0f), contentTopY + S(11.0f), S(15.5f), DANGER, BOLD);
         contentTopY += S(50.0f);
-    } else if (!customerSuccessMsg.empty()) {
+    } else if (!app.customerSuccessMsg.empty()) {
         Rectangle banner = { contentX, contentTopY, contentW, S(40.0f) };
         Theme::RoundRect(banner, S(8.0f), SUCCESS_SOFT);
         Theme::RoundRectLines(banner, S(8.0f), 1.2f, SUCCESS);
-        Theme::Text(customerSuccessMsg, contentX + S(16.0f), contentTopY + S(11.0f), S(15.5f), SUCCESS, BOLD);
+        Theme::Text(app.customerSuccessMsg, contentX + S(16.0f), contentTopY + S(11.0f), S(15.5f), SUCCESS, BOLD);
         contentTopY += S(50.0f);
     }
 
-    // -------------------------------------------------------------
-    // TAB 0: TRA CUU TRAM SAC DIEN & TU DOI PIN XE MAY
-    // -------------------------------------------------------------
-    if (customerTab == 0) {
+    // --- Tab 0: Trạm sạc điện & Tủ đổi pin ---
+    if (app.customerTab == 0) {
         float listH = screenH - contentTopY - S(18.0f);
         Rectangle viewArea = { contentX, contentTopY, contentW, listH };
 
         float totalContentH = S(36.0f);
-        for (auto& st : sm.getStations()) {
+        for (auto& st : app.sm.getStations()) {
             totalContentH += S(52.0f);
             if (st.getPorts().empty()) totalContentH += S(40.0f);
             else totalContentH += (float)st.getPorts().size() * S(48.0f);
             totalContentH += S(12.0f);
         }
-        totalContentH += S(46.0f) + (float)sm.getSwapStations().size() * S(56.0f) + S(20.0f);
+        totalContentH += S(46.0f) + (float)app.sm.getSwapStations().size() * S(56.0f) + S(20.0f);
 
-        UI::ScrollArea(viewArea, totalContentH, scrollCustomerStations);
+        UI::ScrollArea(viewArea, totalContentH, app.scrollCustomerStations);
         float boxW = contentW - S(14.0f);
 
         UI::BeginClip(Rectangle{ viewArea.x, viewArea.y, viewArea.width - S(10.0f), viewArea.height });
-        float y = contentTopY - scrollCustomerStations;
+        float y = contentTopY - app.scrollCustomerStations;
 
         Theme::Text("I. Hệ thống trạm sạc điện (Phục vụ Ô tô điện & Xe máy điện)", contentX, y + S(4.0f), S(18.0f), PRIMARY, BOLD);
         y += S(32.0f);
 
-        for (auto& st : sm.getStations()) {
+        for (auto& st : app.sm.getStations()) {
             Rectangle stCard = { contentX, y, boxW, S(46.0f) };
             Theme::AccentCard(stCard, PRIMARY, 10.0f);
 
-            float stKWh = fmaxf(st.getTotalKWh(), sem.getStationTotalKWh(st.getStationId()));
+            float stKWh = fmaxf(st.getTotalKWh(), app.sem.getStationTotalKWh(st.getStationId()));
             float routeBtnW = S(104.0f);
             float routeBtnX = contentX + boxW - routeBtnW - S(12.0f);
             string kwhStr = TextFormat("%.2f kWh", stKWh);
@@ -183,8 +306,8 @@ void AppUI::DrawCustomerMenu() {
                         contentX + S(18.0f), y + S(13.0f), S(16.0f), TEXT, BOLD);
             Theme::TextRightAligned(kwhStr, kwhRightX, y + S(14.0f), S(14.5f), VIOLET_ACCENT, BOLD);
             if (UI::Button(Rectangle{ routeBtnX, y + S(7.0f), routeBtnW, S(32.0f) }, "Chỉ đường", UI::BTN_SECONDARY, false, S(13.5f))) {
-                customerTab = 3;
-                SelectMapStation(st.getStationId(), false, true);
+                app.customerTab = 3;
+                UIMap::SelectMapStation(app, st.getStationId(), false, true);
                 UI::ResetFocus();
                 UI::EndClip();
                 return;
@@ -214,19 +337,14 @@ void AppUI::DrawCustomerMenu() {
                     if (p.getStatus() == AVAILABLE) {
                         if (UI::Button(Rectangle{ pRect.x + portBoxW - chargeBtnW - S(12.0f), y + S(5.0f), chargeBtnW, S(32.0f) },
                                        "Bắt đầu sạc", UI::BTN_PRIMARY, false, S(14.5f))) {
-                            if (c->getBatteryPercent() >= 99.9f) {
-                                customerErrorMsg = "Pin xe của bạn đã đầy 100%! Bạn có thể điều chỉnh % pin trong mục 'Tài khoản & Xe'.";
-                                toast.Show(customerErrorMsg, UI::TOAST_ERROR);
-                            } else if (c->getBalance() < 10000.0f) {
-                                customerErrorMsg = "Số dư tài khoản không đủ (Tối thiểu 10.000 VND)! Vui lòng liên hệ Quản trị viên để nạp tiền.";
-                                toast.Show(customerErrorMsg, UI::TOAST_ERROR);
-                            } else if (sem.startSession(c->getId(), st.getStationId(), p.getPortId(), sm, um)) {
-                                customerErrorMsg = "";
-                                customerSuccessMsg = "";
-                                autoSave();
+                            if (c->getBalance() < 10000.0f) {
+                                app.customerErrorMsg = "Số dư tài khoản không đủ (Tối thiểu 10.000 VND)! Vui lòng liên hệ Quản trị viên để nạp tiền.";
+                                app.toast.Show(app.customerErrorMsg, UI::TOAST_ERROR);
+                            } else {
+                                app.customerErrorMsg = "";
+                                app.customerSuccessMsg = "";
+                                app.OpenStartChargeModal(st.getStationId(), p.getPortId());
                                 UI::EndClip();
-                                UI::ResetFocus();
-                                currentState = STATE_CUSTOMER_CHARGING;
                                 return;
                             }
                         }
@@ -245,7 +363,7 @@ void AppUI::DrawCustomerMenu() {
         Theme::Text("II. Hệ thống tủ đổi pin nhanh (Chỉ dành cho Xe máy điện)", contentX, y + S(4.0f), S(18.0f), VIOLET_ACCENT, BOLD);
         y += S(32.0f);
 
-        for (auto& sw : sm.getSwapStations()) {
+        for (auto& sw : app.sm.getSwapStations()) {
             int availBat = sw.getAvailableBatteries();
             Rectangle swCard = { contentX, y, boxW, S(50.0f) };
             Theme::AccentCard(swCard, availBat > 0 ? SUCCESS : DANGER, 10.0f);
@@ -268,27 +386,27 @@ void AppUI::DrawCustomerMenu() {
                            "Đổi pin ngay", UI::BTN_ACCENT, availBat <= 0, S(14.5f))) {
                 string swapMsg;
                 float swKWh = 0.0f, swCost = 0.0f;
-                if (sem.swapBattery(c->getId(), sw.getStationId(), sm, um, swapMsg, swKWh, swCost)) {
-                    Invoice* lastInv = sem.getLastInvoice(c->getId());
-                    receiptInvoiceId = lastInv ? lastInv->getInvoiceId() : "INV_SWAP";
-                    receiptStationName = sw.getName();
-                    receiptPortId = "Tủ đổi pin (" + sw.getStationId() + ")";
-                    receiptKWh = swKWh;
-                    receiptCost = swCost;
-                    receiptRemainingBal = c->getBalance();
-                    receiptFinalBatPct = c->getBatteryPercent();
-                    receiptStopReason = swapMsg;
-                    customerErrorMsg = "";
-                    autoSave();
-                    toast.Show("Đổi pin xe máy điện thành công!", UI::TOAST_SUCCESS);
+                if (app.sem.swapBattery(c->getId(), sw.getStationId(), app.sm, app.um, swapMsg, swKWh, swCost)) {
+                    Invoice* lastInv = app.sem.getLastInvoice(c->getId());
+                    app.receiptInvoiceId = lastInv ? lastInv->getInvoiceId() : "INV_SWAP";
+                    app.receiptStationName = sw.getName();
+                    app.receiptPortId = "Tủ đổi pin (" + sw.getStationId() + ")";
+                    app.receiptKWh = swKWh;
+                    app.receiptCost = swCost;
+                    app.receiptRemainingBal = c->getBalance();
+                    app.receiptFinalBatPct = c->getBatteryPercent();
+                    app.receiptStopReason = swapMsg;
+                    app.customerErrorMsg = "";
+                    app.autoSave();
+                    app.toast.Show("Đổi pin xe máy điện thành công!", UI::TOAST_SUCCESS);
                     UI::EndClip();
                     UI::ResetFocus();
-                    currentState = STATE_CUSTOMER_RECEIPT;
+                    app.currentState = STATE_CUSTOMER_RECEIPT;
                     return;
                 } else {
-                    customerSuccessMsg = "";
-                    customerErrorMsg = swapMsg;
-                    toast.Show(swapMsg, UI::TOAST_ERROR);
+                    app.customerSuccessMsg = "";
+                    app.customerErrorMsg = swapMsg;
+                    app.toast.Show(swapMsg, UI::TOAST_ERROR);
                 }
             }
             y += S(56.0f);
@@ -297,14 +415,12 @@ void AppUI::DrawCustomerMenu() {
         UI::EndClip();
     }
 
-    // -------------------------------------------------------------
-    // TAB 1: LICH SU HOA DON CUA KHACH HANG
-    // -------------------------------------------------------------
-    else if (customerTab == 1) {
+    // --- Tab 1: Lịch sử hóa đơn của khách hàng ---
+    else if (app.customerTab == 1) {
         float tableH = screenH - contentTopY - S(18.0f);
 
-        MyVector<Invoice> myInvs = sem.getInvoicesByCustomer(c->getId());
-        Invoice* latestInv = sem.getLastInvoice(c->getId());
+        MyVector<Invoice> myInvs = app.sem.getInvoicesByCustomer(c->getId());
+        Invoice* latestInv = app.sem.getLastInvoice(c->getId());
 
         const UI::TableColumn cols[] = {
             { "Mã hóa đơn",        1.3f, false },
@@ -316,7 +432,7 @@ void AppUI::DrawCustomerMenu() {
         };
         UI::Table tbl(Rectangle{ contentX, contentTopY, contentW, tableH }, cols, 6, S(48.0f));
         tbl.SetSortIndicator(5, -1);
-        tbl.Begin((int)myInvs.size(), scrollCustomerInvoices);
+        tbl.Begin((int)myInvs.size(), app.scrollCustomerInvoices);
 
         if (myInvs.empty()) {
             tbl.EmptyMessage("Bạn chưa có hóa đơn nào trong hệ thống.");
@@ -324,12 +440,12 @@ void AppUI::DrawCustomerMenu() {
             int n = (int)myInvs.size();
             for (int r = tbl.FirstVisibleRow(); r <= tbl.LastVisibleRow(); ++r) {
                 auto& inv = myInvs[(size_t)(n - 1 - r)];
-                ChargingSession* ses = sem.getSessionById(inv.getSessionId());
+                ChargingSession* ses = app.sem.getSessionById(inv.getSessionId());
                 string stId = ses ? ses->getStationId() : "";
                 string pId = ses ? ses->getPortId() : "";
                 float kwh = ses ? ses->getEnergyKWh() : 0.0f;
-                ChargingStation* st = (!stId.empty()) ? sm.getStationById(stId) : nullptr;
-                SwapStation* sw = (!stId.empty() && !st) ? sm.getSwapStationById(stId) : nullptr;
+                ChargingStation* st = (!stId.empty()) ? app.sm.getStationById(stId) : nullptr;
+                SwapStation* sw = (!stId.empty() && !st) ? app.sm.getSwapStationById(stId) : nullptr;
                 string stName = st ? st->getName() : (sw ? sw->getName() : stId);
                 string stInfo = !stName.empty() ? (stName + " (" + pId + ")") : "--";
 
@@ -349,10 +465,8 @@ void AppUI::DrawCustomerMenu() {
         tbl.End();
     }
 
-    // -------------------------------------------------------------
-    // TAB 2: CAP NHAT THONG TIN XE & DOI MAT KHAU
-    // -------------------------------------------------------------
-    else if (customerTab == 2) {
+    // --- Tab 2: Cập nhật thông tin xe & đổi mật khẩu ---
+    else if (app.customerTab == 2) {
         float colW = (contentW - S(20.0f)) / 2.0f;
         float boxH = fminf(S(440.0f), screenH - contentTopY - S(18.0f));
 
@@ -367,58 +481,55 @@ void AppUI::DrawCustomerMenu() {
         float rowStep = S(48.0f);
 
         Theme::Text("Họ và tên *", lx, fy + S(10.0f), S(15.5f), TEXT_SECONDARY, BOLD);
-        UI::TextBox(Rectangle{ rx, fy, iw, S(38.0f) }, custProfileName, 64, "Nhập họ và tên...", UI::TB_NONE, false, !errProfileName.empty(), S(15.5f));
+        UI::TextBox(Rectangle{ rx, fy, iw, S(38.0f) }, app.custProfileName, 64, "Nhập họ và tên...", UI::TB_NONE, false, !app.errProfileName.empty(), S(15.5f));
         fy += rowStep;
 
         Theme::Text("Số điện thoại", lx, fy + S(10.0f), S(15.5f), TEXT_SECONDARY, BOLD);
-        UI::TextBox(Rectangle{ rx, fy, iw, S(38.0f) }, custProfilePhone, 32, "Nhập số điện thoại...", UI::TB_NONE, false, false, S(15.5f));
+        UI::TextBox(Rectangle{ rx, fy, iw, S(38.0f) }, app.custProfilePhone, 32, "Nhập số điện thoại...", UI::TB_NONE, false, false, S(15.5f));
         fy += rowStep;
 
         Theme::Text("Biển số xe", lx, fy + S(10.0f), S(15.5f), TEXT_SECONDARY, BOLD);
-        UI::TextBox(Rectangle{ rx, fy, iw, S(38.0f) }, custProfilePlate, 32, "Nhập biển số xe...", UI::TB_NONE, false, false, S(15.5f));
+        UI::TextBox(Rectangle{ rx, fy, iw, S(38.0f) }, app.custProfilePlate, 32, "Nhập biển số xe...", UI::TB_NONE, false, false, S(15.5f));
         fy += rowStep;
 
         Theme::Text("Dòng xe điện", lx, fy + S(10.0f), S(15.5f), TEXT_SECONDARY, BOLD);
-        UI::TextBox(Rectangle{ rx, fy, iw, S(38.0f) }, custProfileCarModel, 32, "VD: VinFast VF8 / Feliz S", UI::TB_NONE, false, false, S(15.5f));
+        UI::TextBox(Rectangle{ rx, fy, iw, S(38.0f) }, app.custProfileCarModel, 32, "VD: VinFast VF8 / Feliz S", UI::TB_NONE, false, false, S(15.5f));
         fy += rowStep;
 
-        Theme::Text("Pin (kWh) / % Pin", lx, fy + S(10.0f), S(15.5f), TEXT_SECONDARY, BOLD);
+        Theme::Text("Dung lượng pin (kWh) *", lx, fy + S(10.0f), S(15.5f), TEXT_SECONDARY, BOLD);
+        UI::TextBox(Rectangle{ rx, fy, iw, S(38.0f) }, app.custProfileBattery, 32, "Nhập dung lượng pin (kWh)...", UI::TB_NUMERIC, false, !app.errProfileBattery.empty(), S(15.5f));
+        fy += rowStep;
+
         float hw = (iw - S(10.0f)) / 2.0f;
-        UI::TextBox(Rectangle{ rx, fy, hw, S(38.0f) }, custProfileBattery, 32, "kWh", UI::TB_NUMERIC, false, !errProfileBattery.empty(), S(15.5f));
-        UI::TextBox(Rectangle{ rx + hw + S(10.0f), fy, hw, S(38.0f) }, custProfileBatPct, 32, "% (0-100)", UI::TB_NUMERIC, false, !errProfileBatPct.empty(), S(15.5f));
-        fy += rowStep;
-
         Theme::Text("Loại phương tiện", lx, fy + S(10.0f), S(15.5f), TEXT_SECONDARY, BOLD);
         if (UI::Button(Rectangle{ rx, fy, hw, S(38.0f) }, "Ô tô điện",
-                       custProfileVehicleType == 0 ? UI::BTN_PRIMARY : UI::BTN_SECONDARY, false, S(15.0f))) {
-            custProfileVehicleType = 0;
+                       app.custProfileVehicleType == 0 ? UI::BTN_PRIMARY : UI::BTN_SECONDARY, false, S(15.0f))) {
+            app.custProfileVehicleType = 0;
         }
         if (UI::Button(Rectangle{ rx + hw + S(10.0f), fy, hw, S(38.0f) }, "Xe máy điện",
-                       custProfileVehicleType == 1 ? UI::BTN_PRIMARY : UI::BTN_SECONDARY, false, S(15.0f))) {
-            custProfileVehicleType = 1;
+                       app.custProfileVehicleType == 1 ? UI::BTN_PRIMARY : UI::BTN_SECONDARY, false, S(15.0f))) {
+            app.custProfileVehicleType = 1;
         }
         fy += S(50.0f);
 
         if (UI::Button(Rectangle{ rx, fy, S(210.0f), S(42.0f) }, "Lưu thông tin xe", UI::BTN_PRIMARY, false, S(16.0f))) {
-            errProfileName = (strlen(custProfileName) == 0) ? "Họ tên không được để trống!" : "";
-            float cap = (float)atof(custProfileBattery);
-            float pct = (float)atof(custProfileBatPct);
-            errProfileBattery = (cap <= 0.0f) ? "Dung lượng pin > 0!" : "";
-            errProfileBatPct = (pct < 0.0f || pct > 100.0f) ? "% Pin từ 0-100!" : "";
+            app.errProfileName = (strlen(app.custProfileName) == 0) ? "Họ tên không được để trống!" : "";
+            float cap = (float)atof(app.custProfileBattery);
+            app.errProfileBattery = (cap <= 0.0f) ? "Dung lượng pin > 0!" : "";
 
-            if (errProfileName.empty() && errProfileBattery.empty() && errProfileBatPct.empty()) {
-                um.updateCustomer(c->getId(), custProfileName, custProfilePhone,
-                                  custProfilePlate, custProfileCarModel, cap, pct, "", custProfileVehicleType);
-                autoSave();
-                customerErrorMsg = "";
-                customerSuccessMsg = "Đã cập nhật thông tin phương tiện (" + c->getVehicleTypeName() + ") thành công!";
-                toast.Show(customerSuccessMsg, UI::TOAST_SUCCESS);
+            if (app.errProfileName.empty() && app.errProfileBattery.empty()) {
+                app.um.updateCustomer(c->getId(), app.custProfileName, app.custProfilePhone,
+                                      app.custProfilePlate, app.custProfileCarModel, cap,
+                                      c->getBatteryPercent(), "", app.custProfileVehicleType);
+                app.autoSave();
+                app.customerErrorMsg = "";
+                app.customerSuccessMsg = "Đã cập nhật thông tin phương tiện (" + c->getVehicleTypeName() + ") thành công!";
+                app.toast.Show(app.customerSuccessMsg, UI::TOAST_SUCCESS);
             } else {
-                customerErrorMsg = !errProfileName.empty() ? errProfileName : (!errProfileBattery.empty() ? errProfileBattery : errProfileBatPct);
+                app.customerErrorMsg = !app.errProfileName.empty() ? app.errProfileName : app.errProfileBattery;
             }
         }
 
-        // Card 2: Doi mat khau
         float col2X = contentX + colW + S(20.0f);
         Rectangle card2 = { col2X, contentTopY, colW, boxH };
         Theme::AccentCard(card2, WARNING, 12.0f);
@@ -426,55 +537,183 @@ void AppUI::DrawCustomerMenu() {
 
         float p1Y = card2.y + S(70.0f);
         UI::FieldLabel(card2.x + S(24.0f), p1Y, "Mật khẩu hiện tại", true);
-        UI::TextBox(Rectangle{ card2.x + S(24.0f), p1Y + S(24.0f), card2.width - S(48.0f), S(42.0f) }, custOldPassword, 64,
-                    "Nhập mật khẩu đang sử dụng...", UI::TB_PASSWORD, false, !errOldPass.empty(), S(16.0f));
-        UI::FieldError(card2.x + S(24.0f), p1Y + S(70.0f), errOldPass);
+        UI::TextBox(Rectangle{ card2.x + S(24.0f), p1Y + S(24.0f), card2.width - S(48.0f), S(42.0f) }, app.custOldPassword, 64,
+                    "Nhập mật khẩu đang sử dụng...", UI::TB_PASSWORD, false, !app.errOldPass.empty(), S(16.0f));
+        UI::FieldError(card2.x + S(24.0f), p1Y + S(70.0f), app.errOldPass);
 
         float p2Y = card2.y + S(165.0f);
         UI::FieldLabel(card2.x + S(24.0f), p2Y, "Mật khẩu mới", true);
-        UI::TextBox(Rectangle{ card2.x + S(24.0f), p2Y + S(24.0f), card2.width - S(48.0f), S(42.0f) }, custNewPassword, 64,
-                    "Nhập mật khẩu mới...", UI::TB_PASSWORD, false, !errNewPass.empty(), S(16.0f));
-        UI::FieldError(card2.x + S(24.0f), p2Y + S(70.0f), errNewPass);
+        UI::TextBox(Rectangle{ card2.x + S(24.0f), p2Y + S(24.0f), card2.width - S(48.0f), S(42.0f) }, app.custNewPassword, 64,
+                    "Nhập mật khẩu mới...", UI::TB_PASSWORD, false, !app.errNewPass.empty(), S(16.0f));
+        UI::FieldError(card2.x + S(24.0f), p2Y + S(70.0f), app.errNewPass);
 
         if (UI::Button(Rectangle{ card2.x + S(24.0f), card2.y + S(268.0f), S(220.0f), S(44.0f) }, "Xác nhận đổi mật khẩu", UI::BTN_PRIMARY, false, S(16.0f))) {
-            errOldPass = "";
-            errNewPass = "";
-            if (!c->checkPassword(custOldPassword)) {
-                errOldPass = "Mật khẩu hiện tại không chính xác!";
-                customerErrorMsg = errOldPass;
-                customerSuccessMsg = "";
-            } else if (strlen(custNewPassword) == 0) {
-                errNewPass = "Mật khẩu mới không được để trống!";
-                customerErrorMsg = errNewPass;
-                customerSuccessMsg = "";
+            app.errOldPass = "";
+            app.errNewPass = "";
+            if (!c->checkPassword(app.custOldPassword)) {
+                app.errOldPass = "Mật khẩu hiện tại không chính xác!";
+                app.customerErrorMsg = app.errOldPass;
+                app.customerSuccessMsg = "";
+            } else if (strlen(app.custNewPassword) == 0) {
+                app.errNewPass = "Mật khẩu mới không được để trống!";
+                app.customerErrorMsg = app.errNewPass;
+                app.customerSuccessMsg = "";
             } else {
-                c->setPassword(custNewPassword);
-                autoSave();
-                memset(custOldPassword, 0, sizeof(custOldPassword));
-                memset(custNewPassword, 0, sizeof(custNewPassword));
-                customerErrorMsg = "";
-                customerSuccessMsg = "Đổi mật khẩu thành công!";
-                toast.Show(customerSuccessMsg, UI::TOAST_SUCCESS);
+                c->setPassword(app.custNewPassword);
+                app.autoSave();
+                memset(app.custOldPassword, 0, sizeof(app.custOldPassword));
+                memset(app.custNewPassword, 0, sizeof(app.custNewPassword));
+                app.customerErrorMsg = "";
+                app.customerSuccessMsg = "Đổi mật khẩu thành công!";
+                app.toast.Show(app.customerSuccessMsg, UI::TOAST_SUCCESS);
             }
         }
     }
 }
 
 // =====================================================================
-// 7. MAN HINH DANG SAC TRUC TIEP
+// HỘP THOẠI NHẬP % PIN HIỆN TẠI TRƯỚC KHI BẮT ĐẦU SẠC ĐIỆN
 // =====================================================================
 
-void AppUI::DrawCustomerCharging() {
-    Customer* c = (Customer*)um.getLoggedInUser();
-    if (!c) return;
-
-    ChargingSession* ses = sem.getActiveSession(c->getId());
-    if (!ses) {
-        currentState = STATE_CUSTOMER_MENU;
+/**
+ * @brief Chức năng: Hiển thị hộp thoại Modal yêu cầu khách hàng nhập % pin hiện tại mỗi lần sạc.
+ *        Nhiệm vụ: Hiển thị thông tin trạm/cổng sạc đang chọn, ước lượng lượng kWh cần nạp,
+ *        kiểm tra hợp lệ phần trăm pin trong [0, 99.9], cập nhật % pin cho xe, khởi tạo phiên sạc
+ *        qua SessionManager::startSession, lưu CSV và chuyển sang màn hình Đang sạc.
+ */
+void UICustomer::DrawStartChargeModal(AppUI& app) {
+    Customer* c = (Customer*)app.um.getLoggedInUser();
+    ChargingStation* st = app.sm.getStationById(app.chargeTargetStationId);
+    ChargingPort* p = st ? st->getPortById(app.chargeTargetPortId) : nullptr;
+    if (!c || !st || !p || p->getStatus() != AVAILABLE) {
+        app.showStartChargeModal = false;
+        UI::ResetFocus();
         return;
     }
 
-    ChargingStation* st = sm.getStationById(ses->getStationId());
+    Rectangle body = UI::ModalPanel("NHẬP % PIN HIỆN TẠI TRƯỚC KHI SẠC", S(540.0f), S(380.0f), PRIMARY);
+    float cy = body.y;
+
+    string typeStr = (p->getType() == AC_STANDARD) ? "AC Standard"
+                   : ((p->getType() == DC_FAST) ? "DC Fast" : "Supercharge");
+    Theme::Text(Theme::TextFit(TextFormat("Trạm: %s (%s)", st->getName().c_str(), st->getStationId().c_str()),
+                               body.width, S(16.5f), BOLD),
+                body.x, cy, S(16.5f), TEXT, BOLD);
+    cy += S(26.0f);
+    Theme::Text(Theme::TextFit(TextFormat("Cổng sạc: %s • %s (%.1f kW) • %s/kWh",
+                                          p->getPortId().c_str(), typeStr.c_str(),
+                                          p->getPowerKW(), formatMoney(p->getPricePerKWh()).c_str()),
+                               body.width, S(14.5f), REGULAR),
+                body.x, cy, S(14.5f), TEXT_SECONDARY, REGULAR);
+    cy += S(24.0f);
+    Theme::Text(Theme::TextFit(TextFormat("Phương tiện: %s (%s) • Dung lượng: %.1f kWh",
+                                          c->getCarModel().c_str(), c->getLicensePlate().c_str(),
+                                          c->getBatteryCapacity()),
+                               body.width, S(14.5f), REGULAR),
+                body.x, cy, S(14.5f), PRIMARY, BOLD);
+    cy += S(34.0f);
+
+    UI::FieldLabel(body.x, cy, "Phần trăm pin hiện tại của xe (%)", true);
+    cy += S(24.0f);
+
+    bool enterPct = UI::TextBox(Rectangle{ body.x, cy, body.width, S(44.0f) },
+                                app.chargeInputBatPct, sizeof(app.chargeInputBatPct),
+                                "Nhập % pin hiện tại (từ 0 đến 99)...",
+                                UI::TB_NUMERIC, false, !app.errChargeBatPct.empty(), S(16.5f));
+    cy += S(50.0f);
+
+    if (!app.errChargeBatPct.empty()) {
+        UI::FieldError(body.x, cy, app.errChargeBatPct);
+    } else if (strlen(app.chargeInputBatPct) > 0) {
+        char* endPtr = nullptr;
+        double previewPct = strtod(app.chargeInputBatPct, &endPtr);
+        if (endPtr != app.chargeInputBatPct && *endPtr == '\0' && previewPct >= 0.0 && previewPct < 99.9) {
+            float cap = (c->getBatteryCapacity() > 0.0f) ? c->getBatteryCapacity() : 75.0f;
+            float needKWh = cap * (100.0f - (float)previewPct) / 100.0f;
+            float estCost = needKWh * p->getPricePerKWh();
+            string estTxt = TextFormat("Cần nạp tối đa: %.2f kWh • Ước tính: %s",
+                                       needKWh, formatMoney(estCost).c_str());
+            Theme::Text(Theme::TextFit(estTxt, body.width, S(14.0f), BOLD), body.x, cy, S(14.0f), SUCCESS, BOLD);
+        }
+    }
+
+    float btnY = body.y + body.height - S(44.0f);
+    float confirmW = S(180.0f);
+    float cancelW = S(115.0f);
+    float cancelX = body.x + body.width - confirmW - S(12.0f) - cancelW;
+    float confirmX = body.x + body.width - confirmW;
+
+    bool doCancel = UI::Button(Rectangle{ cancelX, btnY, cancelW, S(44.0f) }, "Hủy bỏ", UI::BTN_SECONDARY, false, S(15.5f))
+                    || IsKeyPressed(KEY_ESCAPE);
+    bool doConfirm = UI::Button(Rectangle{ confirmX, btnY, confirmW, S(44.0f) }, "Xác nhận sạc", UI::BTN_PRIMARY, false, S(15.5f))
+                     || enterPct;
+
+    if (doCancel) {
+        app.showStartChargeModal = false;
+        app.errChargeBatPct = "";
+        UI::ResetFocus();
+        return;
+    }
+
+    if (doConfirm) {
+        if (strlen(app.chargeInputBatPct) == 0) {
+            app.errChargeBatPct = "Vui lòng nhập phần trăm pin hiện tại trước khi sạc!";
+            return;
+        }
+        char* endPtr = nullptr;
+        double parsedPct = strtod(app.chargeInputBatPct, &endPtr);
+        if (endPtr == app.chargeInputBatPct || *endPtr != '\0') {
+            app.errChargeBatPct = "Giá trị phần trăm pin không hợp lệ!";
+            return;
+        }
+        if (parsedPct < 0.0 || parsedPct > 100.0) {
+            app.errChargeBatPct = "Phần trăm pin phải nằm trong khoảng từ 0 đến 100%!";
+            return;
+        }
+        if (parsedPct >= 99.9) {
+            app.errChargeBatPct = "Pin xe đã đầy 100%, không cần sạc thêm!";
+            return;
+        }
+        if (c->getBalance() < 10000.0f) {
+            app.errChargeBatPct = "Số dư ví không đủ (Tối thiểu 10.000 VND)!";
+            return;
+        }
+
+        if (app.sem.startSession(c->getId(), app.chargeTargetStationId, app.chargeTargetPortId,
+                                 app.sm, app.um, (float)parsedPct)) {
+            app.showStartChargeModal = false;
+            app.errChargeBatPct = "";
+            app.customerErrorMsg = "";
+            app.customerSuccessMsg = "";
+            app.autoSave();
+            UI::ResetFocus();
+            app.currentState = STATE_CUSTOMER_CHARGING;
+        } else {
+            app.errChargeBatPct = "Không thể bắt đầu phiên sạc tại cổng này!";
+        }
+    }
+}
+
+// =====================================================================
+// MÀN HÌNH ĐANG SẠC TRỰC TIẾP (REAL-TIME CHARGING)
+// =====================================================================
+
+/**
+ * @brief Chức năng: Vẽ và cập nhật tiến độ phiên sạc điện trực tiếp (tốc độ mô phỏng 60x).
+ *        Nhiệm vụ: Tính liên tục lượng kWh nạp, % pin hiện tại, chi phí tạm tính và tự động kết thúc
+ *        xuất biên lai khi pin đạt 100%, chạm giới hạn ví hoặc khách hàng nhấn Dừng sạc.
+ */
+void UICustomer::DrawCharging(AppUI& app) {
+    Customer* c = (Customer*)app.um.getLoggedInUser();
+    if (!c) return;
+
+    ChargingSession* ses = app.sem.getActiveSession(c->getId());
+    if (!ses) {
+        app.currentState = STATE_CUSTOMER_MENU;
+        return;
+    }
+
+    ChargingStation* st = app.sm.getStationById(ses->getStationId());
     string stName = st ? st->getName() : ses->getStationId();
     string stAddr = st ? st->getAddress() : "";
 
@@ -527,21 +766,21 @@ void AppUI::DrawCustomerCharging() {
     }
 
     if (reachedFullBattery || reachedWalletLimit) {
-        receiptStationName = stName;
-        receiptPortId = ses->getPortId();
-        if (sem.endSession(c->getId(), sm, um)) {
-            Invoice* lastInv = sem.getLastInvoice(c->getId());
-            receiptInvoiceId = lastInv ? lastInv->getInvoiceId() : "INV_AUTO";
-            receiptCost = lastInv ? lastInv->getTotalAmount() : currentCost;
-            receiptKWh = (prc > 0.0f) ? (receiptCost / prc) : currentKWh;
-            receiptRemainingBal = c->getBalance();
-            receiptFinalBatPct = c->getBatteryPercent();
-            receiptStopReason = reachedFullBattery
+        app.receiptStationName = stName;
+        app.receiptPortId = ses->getPortId();
+        if (app.sem.endSession(c->getId(), app.sm, app.um)) {
+            Invoice* lastInv = app.sem.getLastInvoice(c->getId());
+            app.receiptInvoiceId = lastInv ? lastInv->getInvoiceId() : "INV_AUTO";
+            app.receiptCost = lastInv ? lastInv->getTotalAmount() : currentCost;
+            app.receiptKWh = (prc > 0.0f) ? (app.receiptCost / prc) : currentKWh;
+            app.receiptRemainingBal = c->getBalance();
+            app.receiptFinalBatPct = c->getBatteryPercent();
+            app.receiptStopReason = reachedFullBattery
                 ? "Tự động ngắt sạc: Pin xe đã đầy 100% dung lượng!"
                 : "Tự động ngắt sạc: Chi phí sạc đã chạm mức số dư ví hiện tại!";
-            autoSave();
-            toast.Show(receiptStopReason, UI::TOAST_INFO);
-            currentState = STATE_CUSTOMER_RECEIPT;
+            app.autoSave();
+            app.toast.Show(app.receiptStopReason, UI::TOAST_INFO);
+            app.currentState = STATE_CUSTOMER_RECEIPT;
             return;
         }
     }
@@ -591,31 +830,35 @@ void AppUI::DrawCustomerCharging() {
     float stopBtnW = S(340.0f);
     if (UI::Button(Rectangle{ boxX + (boxW - stopBtnW) / 2.0f, boxY + S(420.0f), stopBtnW, S(48.0f) },
                    "DỪNG SẠC & THANH TOÁN", UI::BTN_DANGER, false, S(17.5f))) {
-        receiptStationName = stName;
-        receiptPortId = ses->getPortId();
+        app.receiptStationName = stName;
+        app.receiptPortId = ses->getPortId();
 
-        if (sem.endSession(c->getId(), sm, um)) {
-            Invoice* lastInv = sem.getLastInvoice(c->getId());
-            receiptInvoiceId = lastInv ? lastInv->getInvoiceId() : "INV_SUCCESS";
-            receiptCost = lastInv ? lastInv->getTotalAmount() : currentCost;
-            receiptKWh = (prc > 0.0f) ? (receiptCost / prc) : currentKWh;
-            receiptRemainingBal = c->getBalance();
-            receiptFinalBatPct = c->getBatteryPercent();
-            receiptStopReason = "Khách hàng chủ động dừng phiên sạc.";
-            autoSave();
-            toast.Show("Đã dừng sạc và lập hóa đơn thanh toán!", UI::TOAST_SUCCESS);
+        if (app.sem.endSession(c->getId(), app.sm, app.um)) {
+            Invoice* lastInv = app.sem.getLastInvoice(c->getId());
+            app.receiptInvoiceId = lastInv ? lastInv->getInvoiceId() : "INV_SUCCESS";
+            app.receiptCost = lastInv ? lastInv->getTotalAmount() : currentCost;
+            app.receiptKWh = (prc > 0.0f) ? (app.receiptCost / prc) : currentKWh;
+            app.receiptRemainingBal = c->getBalance();
+            app.receiptFinalBatPct = c->getBatteryPercent();
+            app.receiptStopReason = "Khách hàng chủ động dừng phiên sạc.";
+            app.autoSave();
+            app.toast.Show("Đã dừng sạc và lập hóa đơn thanh toán!", UI::TOAST_SUCCESS);
             UI::ResetFocus();
-            currentState = STATE_CUSTOMER_RECEIPT;
+            app.currentState = STATE_CUSTOMER_RECEIPT;
         }
     }
 }
 
 // =====================================================================
-// 8. MAN HINH BIEN LAI HOA DON
+// MÀN HÌNH BIÊN LAI HÓA ĐƠN ĐIỆN TỬ
 // =====================================================================
 
-void AppUI::DrawCustomerReceipt() {
-    Customer* c = (Customer*)um.getLoggedInUser();
+/**
+ * @brief Chức năng: Vẽ màn hình Biên lai hóa đơn điện tử sau khi hoàn tất sạc điện hoặc đổi pin.
+ *        Nhiệm vụ: Hiển thị đầy đủ chi tiết hóa đơn, lý do kết thúc, tổng chi phí, số dư còn lại và nút quay về.
+ */
+void UICustomer::DrawReceipt(AppUI& app) {
+    Customer* c = (Customer*)app.um.getLoggedInUser();
     if (!c) return;
 
     float screenW = (float)GetScreenWidth();
@@ -637,10 +880,10 @@ void AppUI::DrawCustomerReceipt() {
     Theme::Text("BIÊN LAI HÓA ĐƠN ĐIỆN TỬ", leftX, y, S(25.0f), TEXT, BOLD);
     y += S(38.0f);
 
-    if (!receiptStopReason.empty()) {
+    if (!app.receiptStopReason.empty()) {
         Rectangle noteBox = { leftX, y, cardW - S(72.0f), S(36.0f) };
         Theme::RoundRect(noteBox, S(8.0f), INFO_SOFT);
-        Theme::TextCenteredIn(receiptStopReason, noteBox, S(15.0f), PRIMARY, BOLD);
+        Theme::TextCenteredIn(app.receiptStopReason, noteBox, S(15.0f), PRIMARY, BOLD);
         y += S(48.0f);
     }
 
@@ -650,26 +893,26 @@ void AppUI::DrawCustomerReceipt() {
         y += S(34.0f);
     };
 
-    drawRow("Mã hóa đơn:", receiptInvoiceId, PRIMARY, BOLD);
+    drawRow("Mã hóa đơn:", app.receiptInvoiceId, PRIMARY, BOLD);
     drawRow("Khách hàng:", c->getName() + " (" + c->getId() + ")");
     drawRow("Phương tiện:", "[" + c->getVehicleTypeName() + "] " + c->getCarModel() + " (" + c->getLicensePlate() + ")");
-    drawRow("Điểm dịch vụ:", receiptStationName + " - " + receiptPortId);
-    drawRow("Điện năng / Mức pin sau dịch vụ:", TextFormat("%.2f kWh   •   Pin đạt %.1f%%", receiptKWh, receiptFinalBatPct), VIOLET_ACCENT, BOLD);
+    drawRow("Điểm dịch vụ:", app.receiptStationName + " - " + app.receiptPortId);
+    drawRow("Điện năng / Mức pin sau dịch vụ:", TextFormat("%.2f kWh   •   Pin đạt %.1f%%", app.receiptKWh, app.receiptFinalBatPct), VIOLET_ACCENT, BOLD);
 
     DrawRectangle((int)leftX, (int)y, (int)(cardW - S(72.0f)), 1, BORDER);
     y += S(16.0f);
 
     Theme::Text("Tổng tiền đã thanh toán:", leftX, y, S(18.0f), DANGER, BOLD);
-    Theme::TextRightAligned(formatMoney(receiptCost), rightX, y, S(21.0f), DANGER, BOLD);
+    Theme::TextRightAligned(formatMoney(app.receiptCost), rightX, y, S(21.0f), DANGER, BOLD);
     y += S(36.0f);
 
     Theme::Text("Số dư ví còn lại:", leftX, y, S(17.0f), SUCCESS, BOLD);
-    Theme::TextRightAligned(formatMoney(receiptRemainingBal), rightX, y, S(19.0f), SUCCESS, BOLD);
+    Theme::TextRightAligned(formatMoney(app.receiptRemainingBal), rightX, y, S(19.0f), SUCCESS, BOLD);
 
     float backBtnW = S(280.0f);
     if (UI::Button(Rectangle{ cardX + (cardW - backBtnW) / 2.0f, cardY + cardH - S(62.0f), backBtnW, S(44.0f) },
                    "Quay lại trang chính", UI::BTN_PRIMARY, false, S(16.5f))) {
         UI::ResetFocus();
-        currentState = STATE_CUSTOMER_MENU;
+        app.currentState = STATE_CUSTOMER_MENU;
     }
 }

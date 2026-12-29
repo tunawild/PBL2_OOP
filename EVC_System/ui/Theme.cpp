@@ -1,9 +1,9 @@
 #include "Theme.h"
-#include "Models.h"
+#include "DataStructures.h"
 #include <cmath>
 
 // =====================================================================
-// CAI DAT HE THONG THIET KE (THEME)
+// CÀI ĐẶT HỆ THỐNG THIẾT KẾ GIAO DIỆN (THEME)
 // =====================================================================
 
 namespace Theme {
@@ -13,11 +13,13 @@ static bool g_loaded[2][2] = { { false, false }, { false, false } };
 static const int ATLAS_SMALL = 64;
 static const int ATLAS_LARGE = 128;
 
+/**
+ * @brief Chức năng: Tính hệ số phóng to/thu nhỏ của giao diện theo kích thước cửa sổ hiện tại.
+ *        Nhiệm vụ: Giữ bố cục đồng nhất trên mọi màn hình (1280x720, 1920x1080, 2K...) trong biên [0.85, 2.60].
+ */
 float Scale() {
     float sw = (float)GetScreenWidth();
     float sh = (float)GetScreenHeight();
-    // Chuan thiet ke 1100x630 -> khop 100% ty le bo cuc va co chu to ro cua mau tham chieu
-    // tren moi do phan giai va muc DPI scaling cua Windows
     float sx = sw / 1100.0f;
     float sy = sh / 630.0f;
     float s = fminf(sx, sy);
@@ -26,10 +28,18 @@ float Scale() {
     return s;
 }
 
+/**
+ * @brief Chức năng: Chuyển đổi giá trị kích thước chuẩn sang pixel thực tế trên màn hình.
+ *        Nhiệm vụ: Nhân val với hệ số Scale() và làm tròn số nguyên để vẽ sắc nét.
+ */
 float S(float val) {
     return floorf(val * Scale() + 0.5f);
 }
 
+/**
+ * @brief Chức năng: Tạo danh sách toàn bộ mã ký tự Unicode cần thiết cho tiếng Việt và biểu tượng UI.
+ *        Nhiệm vụ: Cung cấp tập codepoint cho Raylib LoadFontEx nạp đủ dấu tiếng Việt, mũi tên và ký tự đặc biệt.
+ */
 static MyVector<int> getVietnameseCodepoints() {
     MyVector<int> cp;
     for (int i = 32; i <= 126; i++) cp.push_back(i);
@@ -43,6 +53,10 @@ static MyVector<int> getVietnameseCodepoints() {
     return cp;
 }
 
+/**
+ * @brief Chức năng: Thử nạp một tệp phông TTF tại đường dẫn path với kích thước atlas size.
+ *        Nhiệm vụ: Kiểm tra tệp tồn tại, tạo mipmap và bật bộ lọc bilinear để chữ hiển thị mượt.
+ */
 static bool tryLoad(Font& out, const char* path, int size, MyVector<int>& cps) {
     if (!FileExists(path)) return false;
     out = LoadFontEx(path, size, cps.begin(), (int)cps.size());
@@ -52,6 +66,10 @@ static bool tryLoad(Font& out, const char* path, int size, MyVector<int>& cps) {
     return true;
 }
 
+/**
+ * @brief Chức năng: Nạp bộ phông chữ tiếng Việt dự phòng theo thứ tự ưu tiên (BeVietnamPro -> Segoe UI -> Arial).
+ *        Nhiệm vụ: Đảm bảo ứng dụng luôn có font tiếng Việt chất lượng cao ở cả 2 cỡ atlas Regular và Bold.
+ */
 void LoadFonts() {
     MyVector<int> cps = getVietnameseCodepoints();
     const char* regularPaths[] = { "assets/fonts/BeVietnamPro-Regular.ttf", "C:\\Windows\\Fonts\\segoeui.ttf", "C:\\Windows\\Fonts\\arial.ttf" };
@@ -68,6 +86,10 @@ void LoadFonts() {
     }
 }
 
+/**
+ * @brief Chức năng: Giải phóng toàn bộ phông chữ đã nạp khỏi bộ nhớ GPU.
+ *        Nhiệm vụ: Tránh rò rỉ tài nguyên đồ họa khi đóng cửa sổ ứng dụng.
+ */
 void UnloadFonts() {
     for (int w = 0; w < 2; ++w) {
         for (int s = 0; s < 2; ++s) {
@@ -79,10 +101,18 @@ void UnloadFonts() {
     }
 }
 
+/**
+ * @brief Chức năng: Kiểm tra bộ phông chữ đã sẵn sàng hay chưa.
+ *        Nhiệm vụ: Trả về cờ g_loaded[REGULAR][0].
+ */
 bool FontsLoaded() {
     return g_loaded[REGULAR][0];
 }
 
+/**
+ * @brief Chức năng: Lấy phông chữ phù hợp với độ đậm w và kích thước size.
+ *        Nhiệm vụ: Chọn atlas tương ứng và tự động dự phòng về font mặc định nếu chưa tải được.
+ */
 Font GetFont(FontWeight w, float size) {
     int s = (size <= 48.0f) ? 0 : 1;
     if (g_loaded[w][s]) return g_fonts[w][s];
@@ -91,29 +121,53 @@ Font GetFont(FontWeight w, float size) {
     return GetFontDefault();
 }
 
+/**
+ * @brief Chức năng: Tính khoảng cách giữa các ký tự dựa trên cỡ chữ.
+ *        Nhiệm vụ: Trả về spacing tối ưu (0.5f cho tiêu đề lớn, 0.25f cho văn bản thường).
+ */
 static float spacingFor(float size) {
     return (size >= 36.0f) ? 0.5f : 0.25f;
 }
 
+/**
+ * @brief Chức năng: Đo bề rộng của chuỗi văn bản theo cỡ chữ và độ đậm.
+ *        Nhiệm vụ: Gọi MeasureTextEx và trả về chiều rộng theo pixel.
+ */
 float TextWidth(const string& text, float size, FontWeight w) {
     if (text.empty()) return 0.0f;
     return MeasureTextEx(GetFont(w, size), text.c_str(), size, spacingFor(size)).x;
 }
 
+/**
+ * @brief Chức năng: Vẽ văn bản tiếng Việt tại tọa độ (x, y).
+ *        Nhiệm vụ: Làm tròn tọa độ pixel và gọi DrawTextEx của Raylib.
+ */
 void Text(const string& text, float x, float y, float size, Color color, FontWeight w) {
     if (text.empty()) return;
     DrawTextEx(GetFont(w, size), text.c_str(), Vector2{ floorf(x), floorf(y) }, size, spacingFor(size), color);
 }
 
+/**
+ * @brief Chức năng: Vẽ văn bản căn giữa tuyệt đối bên trong hình chữ nhật r.
+ *        Nhiệm vụ: Tính tọa độ trung tâm theo chiều ngang/dọc và gọi Theme::Text.
+ */
 void TextCenteredIn(const string& text, Rectangle r, float size, Color color, FontWeight w) {
     float tw = TextWidth(text, size, w);
     Text(text, r.x + (r.width - tw) / 2.0f, r.y + (r.height - size) / 2.0f - 1.0f, size, color, w);
 }
 
+/**
+ * @brief Chức năng: Vẽ văn bản căn lề phải tại hoành độ rightX.
+ *        Nhiệm vụ: Trừ bề rộng văn bản khỏi rightX rồi vẽ bằng Theme::Text.
+ */
 void TextRightAligned(const string& text, float rightX, float y, float size, Color color, FontWeight w) {
     Text(text, rightX - TextWidth(text, size, w), y, size, color, w);
 }
 
+/**
+ * @brief Chức năng: Xóa đúng một ký tự UTF-8 đầy đủ ở cuối chuỗi.
+ *        Nhiệm vụ: Lùi qua các byte tiếp nối (10xxxxxx) để tránh làm hỏng chuỗi tiếng Việt khi cắt gọn.
+ */
 static void popUtf8(string& s) {
     if (s.empty()) return;
     size_t i = s.size() - 1;
@@ -121,6 +175,10 @@ static void popUtf8(string& s) {
     s.erase(i);
 }
 
+/**
+ * @brief Chức năng: Rút gọn chuỗi sao cho vừa khít chiều rộng maxWidth.
+ *        Nhiệm vụ: Cắt bớt ký tự UTF-8 ở cuối và nối thêm dấu ba chấm "…" nếu văn bản tràn khung.
+ */
 string TextFit(const string& text, float maxWidth, float size, FontWeight w) {
     if (maxWidth <= 0.0f) return "";
     if (TextWidth(text, size, w) <= maxWidth) return text;
@@ -130,6 +188,10 @@ string TextFit(const string& text, float maxWidth, float size, FontWeight w) {
     return s + ell;
 }
 
+/**
+ * @brief Chức năng: Ngắt dòng tự động theo từ cho đoạn văn bản nhiều dòng và tùy chọn vẽ lên màn hình.
+ *        Nhiệm vụ: Tính chiều cao thực tế cần dùng (khi draw=false) hoặc vẽ từng dòng (khi draw=true).
+ */
 float TextWrapped(const string& text, float x, float y, float maxWidth, float size, Color color,
                   FontWeight w, float lineGap, bool draw) {
     float lineH = size * lineGap;
@@ -162,11 +224,19 @@ float TextWrapped(const string& text, float x, float y, float maxWidth, float si
     return cy - y;
 }
 
+/**
+ * @brief Chức năng: Gán lại kênh độ mờ alpha cho một màu Color.
+ *        Nhiệm vụ: Trả về bản sao của màu c với c.a = a.
+ */
 Color WithAlpha(Color c, unsigned char a) {
     c.a = a;
     return c;
 }
 
+/**
+ * @brief Chức năng: Pha trộn tuyến tính giữa hai màu a và b theo tỷ lệ t.
+ *        Nhiệm vụ: Kẹp t vào [0, 1] và nội suy từng kênh R, G, B, A.
+ */
 Color LerpColor(Color a, Color b, float t) {
     if (t < 0.0f) t = 0.0f;
     if (t > 1.0f) t = 1.0f;
@@ -178,6 +248,10 @@ Color LerpColor(Color a, Color b, float t) {
     return r;
 }
 
+/**
+ * @brief Chức năng: Tính tham số roundness chuẩn hóa của Raylib từ bán kính pixel radius.
+ *        Nhiệm vụ: Chuyển đổi radius pixel sang tỷ lệ [0, 1] dựa trên cạnh ngắn hơn của hình chữ nhật r.
+ */
 static float roundness(Rectangle r, float radius) {
     float m = fminf(r.width, r.height);
     if (m <= 0.0f) return 0.0f;
@@ -185,14 +259,26 @@ static float roundness(Rectangle r, float radius) {
     return (v > 1.0f) ? 1.0f : v;
 }
 
+/**
+ * @brief Chức năng: Vẽ hình chữ nhật bo góc tô đặc.
+ *        Nhiệm vụ: Gọi DrawRectangleRounded với 12 phân đoạn góc mượt.
+ */
 void RoundRect(Rectangle r, float radius, Color c) {
     DrawRectangleRounded(r, roundness(r, radius), 12, c);
 }
 
+/**
+ * @brief Chức năng: Vẽ đường viền hình chữ nhật bo góc.
+ *        Nhiệm vụ: Gọi DrawRectangleRoundedLinesEx với độ dày thick.
+ */
 void RoundRectLines(Rectangle r, float radius, float thick, Color c) {
     DrawRectangleRoundedLinesEx(r, roundness(r, radius), 12, thick, c);
 }
 
+/**
+ * @brief Chức năng: Vẽ bóng đổ 5 lớp mềm phía dưới khung chữ nhật r.
+ *        Nhiệm vụ: Tạo cảm giác nổi khối cho thẻ giao diện và hộp thoại.
+ */
 void Shadow(Rectangle r, float radius, float strength) {
     for (int i = 5; i >= 1; --i) {
         float g = (float)i * S(2.2f);
@@ -202,12 +288,15 @@ void Shadow(Rectangle r, float radius, float strength) {
     }
 }
 
+/**
+ * @brief Chức năng: Vẽ thẻ nội dung màu trắng kèm thanh màu đánh dấu trạng thái ở cạnh trái.
+ *        Nhiệm vụ: Kết hợp bóng đổ, nền trắng, viền nhạt và thanh đứng màu leftBarColor.
+ */
 void AccentCard(Rectangle r, Color leftBarColor, float radius) {
     float rad = S(radius);
     Shadow(r, rad, 1.0f);
     RoundRect(r, rad, SURFACE);
     RoundRectLines(r, rad, 1.2f, BORDER_SOFT);
-    // Thanh mau doc ben trai (bo goc ben trai)
     float barW = S(6.0f);
     RoundRect(Rectangle{ r.x, r.y + S(4.0f), barW, r.height - S(8.0f) }, barW / 2.0f, leftBarColor);
 }

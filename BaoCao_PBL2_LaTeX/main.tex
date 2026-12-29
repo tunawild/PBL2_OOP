@@ -1,0 +1,822 @@
+\RequirePackage{fix-cm}
+\documentclass[12pt,a4paper]{extarticle}
+
+\usepackage{fontspec}
+\IfFileExists{fonts/times.ttf}{%
+    \setmainfont[
+        Path = fonts/,
+        BoldFont = timesbd.ttf,
+        ItalicFont = timesi.ttf,
+        BoldItalicFont = timesbi.ttf
+    ]{times.ttf}
+}{%
+    \setmainfont{Times New Roman}
+}
+
+\makeatletter
+\renewcommand{\normalsize}{\@setfontsize\normalsize{13pt}{16.2pt}}
+\normalsize
+\makeatother
+
+\usepackage[
+    a4paper,
+    left=3.0cm,
+    right=2.0cm,
+    top=2.0cm,
+    bottom=2.0cm,
+    headheight=16pt,
+    headsep=0.50cm,
+    footskip=0.90cm
+]{geometry}
+
+\usepackage{setspace}
+\usepackage{indentfirst}
+\setstretch{1.09}
+\setlength{\parindent}{1.0cm}
+\setlength{\parskip}{2pt}
+\setlength{\intextsep}{7pt plus 2pt minus 2pt}
+\setlength{\textfloatsep}{8pt plus 2pt minus 2pt}
+\hyphenpenalty=10000
+\exhyphenpenalty=10000
+\emergencystretch=3.5em
+\clubpenalty=10000
+\widowpenalty=10000
+\displaywidowpenalty=10000
+
+\usepackage{graphicx}
+\usepackage{float}
+\usepackage{placeins}
+\usepackage{needspace}
+\usepackage{amsmath,amssymb}
+\usepackage[table]{xcolor}
+\usepackage{array}
+\usepackage{longtable}
+\setlength{\LTpre}{6pt}
+\setlength{\LTpost}{6pt}
+\usepackage{calc}
+\usepackage{tikz}
+\usetikzlibrary{calc}
+\usepackage{enumitem}
+\usepackage{caption}
+\usepackage{titlesec}
+\usepackage{fancyhdr}
+\usepackage{tocloft}
+\PassOptionsToPackage{hyphens}{url}
+\usepackage[hidelinks,unicode]{hyperref}
+
+\definecolor{TblHeader}{HTML}{1E3A8A}
+\definecolor{TblAlt}{HTML}{F8FAFC}
+\definecolor{TblBorder}{HTML}{94A3B8}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\fontsize{12pt}{14pt}\selectfont PBL2: DỰ ÁN CƠ SỞ LẬP TRÌNH}
+\fancyfoot[L]{\fontsize{12pt}{14pt}\selectfont Trần Tuấn Phong - Lê Văn Thiện}
+\fancyfoot[R]{\fontsize{12pt}{14pt}\selectfont Trang \thepage}
+\renewcommand{\headrulewidth}{1.0pt}
+\renewcommand{\footrulewidth}{1.0pt}
+
+\fancypagestyle{plain}{%
+    \fancyhf{}%
+    \fancyhead[L]{\fontsize{12pt}{14pt}\selectfont PBL2: DỰ ÁN CƠ SỞ LẬP TRÌNH}%
+    \fancyfoot[L]{\fontsize{12pt}{14pt}\selectfont Trần Tuấn Phong - Lê Văn Thiện}%
+    \fancyfoot[R]{\fontsize{12pt}{14pt}\selectfont Trang \thepage}%
+    \renewcommand{\headrulewidth}{1.0pt}%
+    \renewcommand{\footrulewidth}{1.0pt}%
+}
+
+\titleformat{\section}{\fontsize{14pt}{17pt}\selectfont\bfseries}{\thesection.}{0.5em}{}
+\titlespacing*{\section}{0pt}{12pt}{5pt}
+\titleformat{\subsection}{\fontsize{13pt}{16pt}\selectfont\bfseries}{\thesubsection.}{0.5em}{}
+\titlespacing*{\subsection}{0pt}{8pt}{3pt}
+\titleformat{\subsubsection}{\fontsize{13pt}{16pt}\selectfont\bfseries\itshape}{\thesubsubsection.}{0.5em}{}
+\titlespacing*{\subsubsection}{0pt}{6pt}{3pt}
+
+\renewcommand{\figurename}{Hình}
+\renewcommand{\tablename}{Bảng}
+\captionsetup[figure]{
+    labelfont={bf,it},
+    textfont={bf,it},
+    labelsep=period,
+    justification=centering,
+    singlelinecheck=false,
+    skip=4pt
+}
+\captionsetup[table]{
+    labelfont=bf,
+    textfont=bf,
+    labelsep=period,
+    justification=centering,
+    singlelinecheck=false,
+    skip=4pt
+}
+
+\tocloftpagestyle{fancy}
+\renewcommand{\contentsname}{MỤC LỤC}
+\renewcommand{\listfigurename}{DANH MỤC HÌNH VẼ}
+\renewcommand{\listtablename}{DANH MỤC BẢNG BIỂU}
+\renewcommand{\cfttoctitlefont}{\hfill\fontsize{14pt}{17pt}\selectfont\bfseries}
+\renewcommand{\cftaftertoctitle}{\hfill}
+\setlength{\cftbeforetoctitleskip}{0pt}
+\setlength{\cftaftertoctitleskip}{8pt}
+\renewcommand{\cftloftitlefont}{\hfill\fontsize{14pt}{17pt}\selectfont\bfseries}
+\renewcommand{\cftafterloftitle}{\hfill}
+\setlength{\cftbeforeloftitleskip}{0pt}
+\setlength{\cftafterloftitleskip}{6pt}
+\renewcommand{\cftlottitlefont}{\hfill\fontsize{14pt}{17pt}\selectfont\bfseries}
+\renewcommand{\cftafterlottitle}{\hfill}
+\setlength{\cftbeforelottitleskip}{10pt}
+\setlength{\cftafterlottitleskip}{6pt}
+\setlength{\cftbeforesecskip}{3pt}
+\setlength{\cftbeforesubsecskip}{1.5pt}
+\setlength{\cftbeforesubsubsecskip}{1pt}
+\setlength{\cftbeforefigskip}{1.5pt}
+\setlength{\cftbeforetabskip}{1.5pt}
+\renewcommand{\cftsecleader}{\cftdotfill{\cftdotsep}}
+\renewcommand{\cftsubsecleader}{\cftdotfill{\cftdotsep}}
+\renewcommand{\cftsubsubsecleader}{\cftdotfill{\cftdotsep}}
+\renewcommand{\cftfigleader}{\cftdotfill{\cftdotsep}}
+\renewcommand{\cfttableader}{\cftdotfill{\cftdotsep}}
+\renewcommand{\cftsecfont}{\normalfont}
+\renewcommand{\cftsecpagefont}{\normalfont}
+\renewcommand{\cftsubsecfont}{\normalfont}
+\renewcommand{\cftsubsecpagefont}{\normalfont}
+\renewcommand{\cftsubsubsecfont}{\normalfont}
+\renewcommand{\cftsubsubsecpagefont}{\normalfont}
+\renewcommand{\cftfigfont}{\normalfont}
+\renewcommand{\cftfigpagefont}{\normalfont}
+\renewcommand{\cfttabfont}{\normalfont}
+\renewcommand{\cfttabpagefont}{\normalfont}
+\renewcommand{\cftsecaftersnum}{.}
+\renewcommand{\cftsubsecaftersnum}{.}
+\renewcommand{\cftsubsubsecaftersnum}{.}
+\setlength{\cftsecnumwidth}{0.85cm}
+\setlength{\cftsubsecnumwidth}{1.15cm}
+\setlength{\cftsubsubsecnumwidth}{1.45cm}
+\renewcommand{\cftfigpresnum}{Hình~}
+\renewcommand{\cftfigaftersnum}{.}
+\setlength{\cftfignumwidth}{2.15cm}
+\setlength{\cftfigindent}{0pt}
+\renewcommand{\cfttabpresnum}{Bảng~}
+\renewcommand{\cfttabaftersnum}{.}
+\setlength{\cfttabnumwidth}{2.15cm}
+\setlength{\cfttabindent}{0pt}
+
+\setlist[itemize]{leftmargin=1.1cm, itemsep=1.5pt, topsep=2pt, parsep=0.5pt}
+\newcommand{\tblhdr}[1]{{\color{white}\bfseries #1}}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\newcolumntype{C}[1]{>{\centering\arraybackslash}p{#1}}
+\renewcommand{\UrlFont}{\rmfamily\color{black}}
+
+\begin{document}
+\input{cover}
+\clearpage
+\setcounter{page}{2}
+
+\phantomsection
+\addcontentsline{toc}{section}{LỜI MỞ ĐẦU}
+\begin{center}{\fontsize{14pt}{17pt}\selectfont\bfseries LỜI MỞ ĐẦU}\end{center}\nopagebreak[4]
+\vspace{2pt}\nopagebreak[4]
+Trong những năm gần đây, xu hướng chuyển đổi từ phương tiện sử dụng nhiên liệu hóa thạch sang phương tiện giao thông xanh — bao gồm ô tô điện và xe máy điện — đang diễn ra mạnh mẽ tại Việt Nam nói chung và thành phố Đà Nẵng nói riêng. Sự phát triển nhanh chóng của lượng phương tiện điện đặt ra yêu cầu cấp thiết về việc xây dựng và vận hành hiệu quả hạ tầng trạm sạc điện công cộng cũng như các tủ đổi pin nhanh nhằm phục vụ người dân thuận tiện, minh bạch và an toàn.
+
+Trên thực tế, nếu công tác quản lý trạm sạc và tủ đổi pin vẫn thực hiện thủ công bằng sổ sách hoặc bảng tính rời rạc, nhân viên vận hành rất khó nắm bắt tức thời tình trạng từng cổng sạc (đang trống, đang có xe sạc hay đang bảo trì), dễ xảy ra sai sót khi tính tiền điện theo nhiều mức công suất khác nhau, khó kiểm soát số lượng pin đầy trong tủ đổi pin và dễ nhầm lẫn khi đối soát hóa đơn. Ở phía khách hàng, người điều khiển xe điện cũng cần một công cụ trực quan giúp xem trước chỗ trống, kiểm tra số dư ví điện tử, tìm trạm sạc gần nhất và nhận hướng dẫn tuyến đường ngắn nhất qua các trục đường, cây cầu trong thành phố.
+
+Xuất phát từ bài toán thực tế đó, trong khuôn khổ học phần Dự án cơ sở lập trình (PBL2), nhóm chúng em đã nghiên cứu, thiết kế và xây dựng đề tài “Hệ thống Quản lý Trạm sạc và Tủ đổi pin Xe điện (EVC Bách Khoa)”. Ứng dụng đáp ứng trọn vẹn quy trình nghiệp vụ cho hai nhóm người dùng chính: Quản trị viên (theo dõi tổng quan, quản lý trạm sạc, cổng sạc, tủ đổi pin, khách hàng, nạp tiền ví, tra cứu hóa đơn và quan sát bản đồ hạ tầng) và Khách hàng (tìm đường trên bản đồ TP. Đà Nẵng, sạc điện trực tiếp có cơ chế tự dừng an toàn, đổi pin nhanh dành riêng cho xe máy điện, nhận biên lai điện tử và quản lý hồ sơ phương tiện).
+
+Về mặt kỹ thuật, sản phẩm được lập trình bằng ngôn ngữ C++11, kết hợp chặt chẽ giữa kiến thức Lập trình Hướng đối tượng (Đóng gói, Kế thừa, Đa hình, Trừu tượng hóa, Nạp chồng toán tử, Khuôn mẫu Template, Ngoại lệ và RAII) với các cấu trúc dữ liệu tự cài đặt (mảng động MyVector, bảng băm MyHashMap, kho chỉ mục IndexedStore, hàng đợi vòng MyQueue) và các thuật toán trọng tâm (MergeSort kết hợp InsertionSort, tìm đường ngắn nhất Dijkstra trên đồ thị TP. Đà Nẵng, chuẩn hóa tìm kiếm tiếng Việt không dấu). Giao diện đồ họa tiếng Việt được dựng bằng thư viện Raylib 5.5 hỗ trợ điều khiển bằng bàn phím, kết nối lưu trữ bền vững trên Microsoft SQL Server qua ODBC.
+
+Nhóm chúng em xin gửi lời cảm ơn chân thành đến thầy TS. Trương Ngọc Châu — Giảng viên hướng dẫn học phần Dự án cơ sở lập trình (PBL2) — đã tận tình định hướng, nhận xét và đồng hành cùng nhóm trong suốt quá trình thực hiện đề tài. Nhóm cũng xin trân trọng cảm ơn quý thầy cô Khoa Công nghệ Thông tin – Trường Đại học Bách Khoa, Đại học Đà Nẵng đã truyền đạt nền tảng kiến thức quý báu. Do thời gian và kinh nghiệm thực tế còn hạn chế, báo cáo chắc chắn khó tránh khỏi những thiếu sót; nhóm rất mong nhận được ý kiến đóng góp của quý thầy cô để hoàn thiện sản phẩm tốt hơn.
+
+\clearpage\phantomsection\addcontentsline{toc}{section}{MỤC LỤC}\tableofcontents
+\clearpage\phantomsection\addcontentsline{toc}{section}{DANH MỤC HÌNH VẼ}{\setstretch{1.05}\listoffigures}
+\vspace{10pt}\Needspace{10\baselineskip}\phantomsection\addcontentsline{toc}{section}{DANH MỤC BẢNG BIỂU}{\setstretch{1.05}\listoftables}
+\clearpage
+\section{GIỚI THIỆU ĐỀ TÀI}
+\FloatBarrier
+\subsection{Bối cảnh thực tế và lý do chọn đề tài}
+Tại Việt Nam nói chung và TP. Đà Nẵng nói riêng, các dòng ô tô điện (như VinFast VF5, VF8, VF9) và xe máy điện (như VinFast Evo200, Feliz S, Klara S) ngày càng phổ biến nhờ chi phí vận hành thấp và thân thiện với môi trường. Khác với cây xăng truyền thống chỉ cần vài phút đổ nhiên liệu, xe điện đòi hỏi hai mô hình hạ tầng năng lượng hoạt động song song: trạm sạc điện có dây với nhiều mức công suất (sạc tiêu chuẩn AC 22 kW, sạc nhanh DC 60 kW, sạc siêu nhanh DC 150 kW) phục vụ cả ô tô điện lẫn xe máy điện, và tủ đổi pin nhanh (Swap Station) chỉ phục vụ riêng xe máy điện dùng pin tháo rời.
+
+Sự kết hợp của hai mô hình dịch vụ tạo ra nhiều thách thức trong khâu quản lý vận hành hàng ngày: mỗi trạm có nhiều trụ sạc với đơn giá và công suất khác nhau; trạng thái từng cổng thay đổi liên tục giữa Trống, Đang sạc và Bảo trì; tủ đổi pin cần kiểm soát chính xác số pin đầy còn lại và phải từ chối những phương tiện không tương thích như ô tô điện. Bên cạnh đó, quá trình tính tiền sạc đòi hỏi độ chính xác cao để bảo đảm không sạc vượt 100\% dung lượng pin và không trừ âm số dư ví điện tử của khách hàng.
+
+Từ những vấn đề trên, nhóm lựa chọn đề tài “Hệ thống Quản lý Trạm sạc và Tủ đổi pin Xe điện (EVC Bách Khoa)” cho học phần PBL2. Đề tài không chỉ mang tính ứng dụng thực tiễn cao tại khu vực TP. Đà Nẵng mà còn là môi trường phù hợp để vận dụng đồng bộ kiến thức Lập trình Hướng đối tượng, Cấu trúc Dữ liệu \& Giải thuật, giao diện đồ họa desktop và kết nối cơ sở dữ liệu quan hệ SQL Server.
+
+\FloatBarrier
+\subsection{Mục tiêu và phạm vi của đề tài}
+Mục tiêu tổng quát của đề tài là xây dựng hoàn chỉnh một ứng dụng máy tính chạy trực tiếp trên hệ điều hành Windows bằng ngôn ngữ C++11, mô phỏng sát quy trình vận hành thực tế của mạng lưới trạm sạc và tủ đổi pin tại TP. Đà Nẵng. Bốn mục tiêu trọng tâm bao gồm:\nopagebreak
+
+\begin{itemize}
+    \item \textbf{Quản lý hạ tầng tập trung và trực quan:} Cho phép quản trị viên theo dõi tức thời số cổng sạc trống, đang sạc, bảo trì; thêm, sửa, xóa trạm sạc, cổng sạc và tủ đổi pin; cập nhật đơn giá, nạp đầy pin cho tủ và tự động khóa thao tác xóa/sửa đối với các cổng đang có xe sạc.
+    \item \textbf{Phân loại chính xác phương tiện và bảo vệ ví điện tử:} Phân tách rạch ròi quyền dịch vụ giữa Ô tô điện (chỉ sạc tại trụ) và Xe máy điện (dùng được cả trụ sạc lẫn tủ đổi pin). Trong lúc sạc trực tiếp, hệ thống tự động theo dõi phần trăm pin và chi phí tạm tính, chủ động kết thúc phiên sạc ngay khi pin đạt 100\% hoặc khi chi phí chạm tới số dư ví.
+    \item \textbf{Tích hợp bản đồ TP. Đà Nẵng và tìm đường ngắn nhất không cần Internet:} Hiển thị vị trí toàn bộ trạm sạc và tủ đổi pin theo tọa độ địa lý trên nền bản đồ TP. Đà Nẵng; hỗ trợ tìm trạm gần nhất còn chỗ trống và vẽ tuyến đường ngắn nhất qua 5 cây cầu sông Hàn bằng thuật toán Dijkstra.
+    \item \textbf{Lưu trữ bền vững, tra cứu nhanh và dễ sử dụng:} Đồng bộ toàn bộ 7 bảng dữ liệu trên Microsoft SQL Server trong một giao dịch an toàn; tự cài đặt các cấu trúc dữ liệu nền tảng giúp tra cứu nhanh $O(1)$, sắp xếp ổn định $O(n \log n)$ và cung cấp giao diện tiếng Việt điều khiển thuận tiện hoàn toàn bằng bàn phím.
+\end{itemize}
+
+\textbf{Phạm vi áp dụng:} Ứng dụng được triển khai ở mô hình ứng dụng desktop nội bộ kết nối SQL Server cục bộ (SQLEXPRESS), phục vụ 2 vai trò chính là Quản trị viên và Khách hàng. Dữ liệu địa lý bao phủ khu vực nội thành TP. Đà Nẵng với 13 điểm mốc địa danh cố định, 27 nút giao lộ chính, 44 đoạn đường bộ và 5 cây cầu bắc qua sông Hàn. Dữ liệu kiểm thử mặc định gồm 2 tài khoản quản trị viên, 5 khách hàng (gồm cả ô tô điện và xe máy điện), 15 trạm sạc với 45 cổng sạc và 2 tủ đổi pin.
+
+\FloatBarrier
+\subsection{Công nghệ sử dụng và kiến trúc tổng thể}
+Để đảm bảo hiệu năng ổn định, dễ biên dịch trên môi trường Windows và dễ bảo trì mã nguồn, hệ thống được tổ chức theo \textbf{kiến trúc 3 tầng} tách biệt rõ ràng giữa tầng Giao diện (ui/), tầng Lõi nghiệp vụ (core/) và tầng Dịch vụ (services/). Tầng Giao diện chỉ gọi tới các lớp quản lý ở tầng Lõi, không truy vấn SQL trực tiếp; tầng Dịch vụ tách biệt hoàn toàn các tệp tiêu đề Windows/ODBC khỏi Raylib để tránh xung đột ký hiệu khi biên dịch. Chi tiết công nghệ và tổ chức mã nguồn được trình bày ở Bảng 1 và minh họa trực quan qua sơ đồ kiến trúc ở Hình 1.
+
+\begin{table}[H]
+\centering
+\caption{Tổng hợp công nghệ, thư viện và cấu trúc thư mục mã nguồn của hệ thống EVC\_System}
+\fontsize{10pt}{13pt}\selectfont
+\renewcommand{\arraystretch}{1.22}
+\setlength{\tabcolsep}{4pt}
+\arrayrulecolor{TblBorder}
+\rowcolors{2}{white}{TblAlt}
+\begin{tabular}{|L{3.27cm}|L{4.02cm}|L{7.66cm}|}
+\hline\rowcolor{TblHeader}
+\tblhdr{Thành phần / Thư mục} & \tblhdr{Công nghệ / Tệp chính} & \tblhdr{Vai trò trong hệ thống} \\
+\hline
+\textbf{Ngôn ngữ \& Trình biên dịch} & C++11 (MinGW-w64 / GCC) & Xây dựng toàn bộ logic hướng đối tượng, khuôn mẫu Template và các cấu trúc dữ liệu tự cài đặt. \\
+\hline
+\textbf{Giao diện đồ họa 2D} & Raylib 5.5 (OpenGL) [7] & Vẽ cửa sổ ứng dụng 60 FPS, tải phông chữ tiếng Việt UTF-8 đầy đủ dấu và xử lý sự kiện bàn phím. \\
+\hline
+\textbf{Cơ sở dữ liệu} & Microsoft SQL Server + Windows ODBC (odbc32) [8] & Lưu trữ bền vững 7 bảng dữ liệu có ràng buộc khóa chính, khóa ngoại, CHECK và giao dịch an toàn. \\
+\hline
+\textbf{Điểm khởi chạy} & main.cpp, build.bat & Khởi tạo cửa sổ Raylib, nạp dữ liệu từ SQL Server, chạy vòng lặp chính và tự động lưu khi thoát. \\
+\hline
+\textbf{Tầng Lõi (core/)} & Models.h/cpp, Managers.h/cpp & Cài đặt MyVector, MyHashMap, MyQueue, IndexedStore, các lớp thực thể và 4 lớp điều phối nghiệp vụ. \\
+\hline
+\textbf{Tầng Dịch vụ (services/)} & Database.h/cpp, MapService.h/cpp & Kết nối ODBC tới SQL Server (RAII), quản lý đồ thị 27 nút TP. Đà Nẵng và thuật toán Dijkstra. \\
+\hline
+\textbf{Tầng Giao diện (ui/)} & Theme, UIComponents, UI, UIAdmin, UICustomer, UIMap & Cung cấp bộ bảng màu, bảng dữ liệu, ToastManager, 9 màn hình kế thừa IScreen và bản đồ tương tác. \\
+\hline
+\end{tabular}
+\end{table}
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=14.00cm,height=8.00cm,keepaspectratio]{images/fig_01_architecture.png}
+    \caption{Kiến trúc tổng thể 3 tầng của hệ thống Quản lý Trạm sạc và Tủ đổi pin EVC Bách Khoa}
+\end{figure}
+\FloatBarrier
+\section{PHÂN TÍCH CHỨC NĂNG HỆ THỐNG}
+Hệ thống EVC Bách Khoa phục vụ hai nhóm tác nhân chính là Quản trị viên (Admin) và Khách hàng (Customer). Riêng ở phía Khách hàng, quyền khai thác hạ tầng tiếp tục được phân tách tự động theo loại phương tiện đăng ký trong hồ sơ gồm Khách hàng đi Ô tô điện và Khách hàng đi Xe máy điện. Sơ đồ phân rã toàn bộ các nhóm chức năng chính của phần mềm được trình bày ở Hình 2.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=14.00cm,height=7.80cm,keepaspectratio]{images/fig_02_functional_decomp.png}
+    \caption{Sơ đồ phân rã các nhóm chức năng chính của hệ thống EVC Bách Khoa}
+\end{figure}
+\FloatBarrier
+\subsection{Chức năng đăng nhập, phân quyền và điều khiển bằng bàn phím}
+Mọi người dùng khi mở ứng dụng đều bắt đầu từ màn hình Đăng nhập. Chương trình nhận tên đăng nhập và mật khẩu (có hỗ trợ hộp kiểm bật/tắt hiển thị mật khẩu để tránh gõ nhầm), sau đó tra cứu trực tiếp trên bảng băm tài khoản để xác thực vai trò Quản trị viên hay Khách hàng rồi chuyển sang phân hệ tương ứng. Trường hợp thông tin bỏ trống hoặc sai tài khoản, hệ thống báo lỗi rõ ngay dưới từng ô nhập và hiển thị thông báo ngắn (Toast).
+
+Một điểm tiện ích quan trọng của chức năng đăng nhập là \textbf{khôi phục phiên sạc đang dang dở}: nếu một khách hàng đang sạc xe tại trụ mà vô tình đóng ứng dụng hoặc đăng xuất giữa chừng, hệ thống vẫn lưu trạng thái phiên đang hoạt động (isActive = 1) trong SQL Server. Ở lần đăng nhập tiếp theo, chương trình kiểm tra qua SessionManager::getActiveSession() và đưa khách hàng quay trở lại ngay màn hình đang sạc để tiếp tục theo dõi hoặc kết thúc thanh toán, tránh kẹt cổng sạc hoặc mất dữ liệu phiên.
+
+Ma trận phân quyền chi tiết giữa Quản trị viên, Khách hàng Ô tô điện và Khách hàng Xe máy điện được tổng hợp cụ thể tại Bảng 2.\nopagebreak
+
+\FloatBarrier\Needspace{7\baselineskip}
+{\fontsize{10pt}{13pt}\selectfont\renewcommand{\arraystretch}{1.20}\setlength{\tabcolsep}{4pt}\arrayrulecolor{TblBorder}
+\begin{longtable}{|L{5.77cm}|C{2.57cm}|C{3.12cm}|C{3.21cm}|}
+\caption{Bảng phân quyền chức năng theo vai trò người dùng và loại phương tiện} \\
+\hline\rowcolor{TblHeader}
+\tblhdr{Chức năng nghiệp vụ} & \tblhdr{Quản trị viên} & \tblhdr{Khách Ô tô điện} & \tblhdr{Khách Xe máy điện} \\
+\hline\endfirsthead
+\hline\rowcolor{TblHeader}
+\tblhdr{Chức năng nghiệp vụ} & \tblhdr{Quản trị viên} & \tblhdr{Khách Ô tô điện} & \tblhdr{Khách Xe máy điện} \\
+\hline\endhead
+\hline\endfoot
+\rowcolor{white} Đăng nhập, hiện/ẩn mật khẩu, đăng xuất có xác nhận (F10) & Có & Có & Có \\
+\hline
+\rowcolor{TblAlt} Tự động khôi phục màn hình sạc nếu còn phiên đang chạy & Không & Có & Có \\
+\hline
+\rowcolor{white} Xem bảng điều khiển Tổng quan và lưới trạng thái cổng sạc (F1) & Có & Không & Không \\
+\hline
+\rowcolor{TblAlt} Thêm, sửa, xóa Trạm sạc và Cổng sạc (chặn cổng đang sạc) & Có (F2) & Không & Không \\
+\hline
+\rowcolor{white} Cập nhật đơn giá điện và chuyển trạng thái bảo trì cổng sạc & Có (F2) & Không & Không \\
+\hline
+\rowcolor{TblAlt} Thêm, sửa, xóa Tủ đổi pin và Nạp đầy pin cho tủ & Có (F2) & Không & Không \\
+\hline
+\rowcolor{white} Quản lý Khách hàng, lọc không dấu, sắp xếp theo số dư & Có (F4) & Không & Không \\
+\hline
+\rowcolor{TblAlt} Nạp tiền trực tiếp vào ví điện tử của khách hàng & Có (F4) & Không & Không \\
+\hline
+\rowcolor{white} Tra cứu và sắp xếp danh sách Hóa đơn (4 tiêu chí) & Toàn hệ thống (F5) & Cá nhân (F3) & Cá nhân (F3) \\
+\hline
+\rowcolor{TblAlt} Xem bản đồ TP. Đà Nẵng, tìm trạm gần nhất (N) và chỉ đường & Có (F3) & Có (F2) & Có (F2) \\
+\hline
+\rowcolor{white} Bắt đầu sạc điện trực tiếp 60x và nhận biên lai điện tử & Không & Có & Có \\
+\hline
+\rowcolor{TblAlt} Sử dụng dịch vụ Đổi pin nhanh tại Tủ đổi pin & Không & \textbf{Không hỗ trợ} & \textbf{Có hỗ trợ} \\
+\hline
+\rowcolor{white} Cập nhật thông tin phương tiện, mức pin và đổi mật khẩu & Không & Có (F4) & Có (F4) \\
+\hline
+\end{longtable}}
+Bên cạnh việc hiển thị rõ ràng bằng đồ họa, toàn bộ giao diện EVC Bách Khoa được thiết kế để \textbf{điều khiển trọn vẹn bằng bàn phím} (không phụ thuộc vào chuột). Mỗi nút bấm hoặc ô nhập đang được chọn đều có khung viền nổi bật, đồng thời thanh hướng dẫn phía dưới màn hình luôn tự động cập nhật danh sách phím tắt phù hợp với ngữ cảnh hiện tại thông qua phương thức đa hình getHelpText(). Các thao tác có rủi ro như xóa trạm, xóa cổng sạc, xóa khách hàng hay đăng xuất đều bật hộp thoại xác nhận (Confirm Modal) trước khi thực thi. Bảng 3 liệt kê hệ thống phím tắt chuẩn của ứng dụng.\nopagebreak
+
+\begin{table}[H]
+\centering
+\caption{Hệ thống phím tắt điều khiển giao diện bằng bàn phím}
+\fontsize{10pt}{13pt}\selectfont
+\renewcommand{\arraystretch}{1.22}
+\setlength{\tabcolsep}{4pt}
+\arrayrulecolor{TblBorder}
+\rowcolors{2}{white}{TblAlt}
+\begin{tabular}{|L{3.55cm}|L{4.11cm}|L{7.29cm}|}
+\hline\rowcolor{TblHeader}
+\tblhdr{Tổ hợp / Phím} & \tblhdr{Phạm vi áp dụng} & \tblhdr{Tác dụng tương ứng} \\
+\hline
+\textbf{Mũi tên / Tab / Shift+Tab} & Tất cả màn hình \& hộp thoại & Di chuyển tiêu điểm qua lại giữa các ô nhập liệu, nút bấm, thẻ và dòng bảng. \\
+\hline
+\textbf{Enter / Space} & Tất cả màn hình \& hộp thoại & Kích hoạt nút đang chọn, xác nhận biểu mẫu hoặc bật/tắt hộp kiểm. \\
+\hline
+\textbf{PgUp / PgDn} & Các danh sách \& bảng dữ liệu & Cuộn nhanh lên xuống danh sách trạm sạc, khách hàng và hóa đơn. \\
+\hline
+\textbf{Ctrl + Backspace} & Các ô nhập liệu (TextBox) & Xóa nhanh toàn bộ nội dung đang có trong ô nhập liệu hiện tại. \\
+\hline
+\textbf{F1 – F5 (Admin)} & Phân hệ Quản trị viên & Chuyển nhanh giữa Tổng quan (F1), Trạm \& Đổi pin (F2), Bản đồ (F3), Khách hàng (F4), Hóa đơn (F5). \\
+\hline
+\textbf{F1 – F4 (Customer)} & Phân hệ Khách hàng & Chuyển nhanh giữa Sạc/Đổi pin (F1), Bản đồ (F2), Lịch sử hóa đơn (F3), Tài khoản (F4). \\
+\hline
+\textbf{F10} & Sau khi đăng nhập & Mở hộp thoại xác nhận đăng xuất khỏi tài khoản hiện tại. \\
+\hline
+\textbf{Esc} & Hộp thoại / Form đang mở & Đóng biểu mẫu thêm/sửa, đóng hộp thoại xác nhận hoặc hủy chế độ chọn vị trí bản đồ. \\
+\hline
+\textbf{+ / - và W, A, S, D} & Màn hình Bản đồ Đà Nẵng & Phóng to/thu nhỏ bản đồ (0,75x – 3,5x) và dịch chuyển vùng quan sát. \\
+\hline
+\textbf{P, N và R} & Màn hình Bản đồ Đà Nẵng & Đặt vị trí xuất phát mới (P), tìm trạm gần nhất còn chỗ trống (N), đặt lại góc nhìn (R). \\
+\hline
+\end{tabular}
+\end{table}
+\FloatBarrier
+\subsection{Chức năng của Quản trị viên (Admin)}
+Phân hệ Quản trị viên được bố trí thanh điều hướng bên trái gồm 5 mục chức năng tương ứng với 5 phím tắt từ F1 đến F5, giúp người vận hành nắm bắt và quản lý toàn bộ mạng lưới hạ tầng:\nopagebreak
+
+\begin{itemize}
+    \item \textbf{Màn hình Tổng quan – Dashboard (F1):} Hiển thị 4 thẻ số liệu tổng hợp cập nhật tức thời gồm Tổng số cổng sạc trống, Số cổng đang sạc, Tổng số khách hàng và Tổng doanh thu toàn hệ thống. Phía dưới là lưới trạng thái trực quan của toàn bộ các trạm sạc với mã màu phân biệt rõ ràng (xanh lá: Trống, đỏ: Đang sạc, cam: Bảo trì) cùng khu vực theo dõi số lượng pin đầy còn lại của từng tủ đổi pin.
+    \item \textbf{Quản lý Trạm sạc, Cổng sạc và Tủ đổi pin (F2):} Hỗ trợ đầy đủ thao tác thêm mới, chỉnh sửa tên/địa chỉ và xóa trạm sạc; thêm mới cổng sạc theo 3 loại công suất chuẩn (AC Tiêu chuẩn 22 kW, DC Sạc nhanh 60 kW, DC Siêu nhanh 150 kW), cập nhật đơn giá VND/kWh và chuyển đổi trạng thái Bảo trì/Trống. Đối với tủ đổi pin, quản trị viên có thể thêm, sửa số hộc chứa và mức phí đổi pin, xóa tủ hoặc nhấn \textbf{Nạp đầy pin} để khôi phục toàn bộ pin đầy trong tủ. Đặc biệt, hệ thống luôn kiểm tra ràng buộc và từ chối xóa trạm hoặc xóa/sửa cổng đang ở trạng thái Đang sạc (OCCUPIED).
+    \item \textbf{Bản đồ hạ tầng TP. Đà Nẵng (F3):} Biểu diễn toàn bộ 15 trạm sạc và 2 tủ đổi pin lên nền bản đồ ngoại tuyến TP. Đà Nẵng dựa trên tọa độ địa lý thực. Khi thêm trạm mới, hệ thống tự động đối chiếu tên và địa chỉ với 13 điểm mốc địa danh cố định để gắn tọa độ chuẩn. Quản trị viên có thể lọc trạm theo tên không dấu, đổi vị trí xuất phát (P), chọn nhanh trạm gần nhất (N) và kiểm tra tuyến đường Dijkstra thực tế qua các cây cầu sông Hàn.
+    \item \textbf{Quản lý Khách hàng và Nạp tiền ví (F4):} Hiển thị bảng danh sách khách hàng với nhãn màu phân biệt rõ \textbf{Ô tô điện} và \textbf{Xe máy điện}, biển số, mẫu xe, phần trăm pin và số dư ví. Hỗ trợ lọc tìm kiếm không phân biệt hoa thường hay dấu tiếng Việt theo tên, số điện thoại hoặc biển số; sắp xếp tăng/giảm theo số dư ví; thêm, sửa, xóa tài khoản (chặn xóa khách hàng đã có lịch sử phiên/hóa đơn để bảo toàn toàn vẹn dữ liệu). Khi bấm nút \textbf{+ Nạp tiền}, hộp thoại nạp ví hiện ra với 4 nút mệnh giá chọn nhanh (+50.000, +100.000, +200.000, +500.000 VND) và ô nhập số tiền tùy ý.
+    \item \textbf{Tra cứu Hóa đơn và Thanh toán (F5):} Liệt kê toàn bộ hóa đơn sạc điện và đổi pin phát sinh trên toàn hệ thống (mã hóa đơn, khách hàng, trạm/tủ dịch vụ, điện năng kWh, tổng tiền VND và thời gian lập). Hỗ trợ tìm kiếm nhanh theo từ khóa không dấu và 4 nút sắp xếp tức thời gồm \textbf{Tiền tăng}, \textbf{Tiền giảm}, \textbf{Mới nhất} và \textbf{Cũ nhất} nhờ cơ chế bộ đệm hiển thị.
+\end{itemize}
+
+\FloatBarrier
+\subsection{Chức năng của Khách hàng (Customer)}
+Phân hệ Khách hàng được thiết kế tinh gọn theo 4 thẻ chức năng chính (F1–F4), kết hợp màn hình mô phỏng sạc trực tiếp và màn hình biên lai thanh toán điện tử:\nopagebreak
+
+\begin{itemize}
+    \item \textbf{Trạm sạc và Tủ đổi pin (F1):} Hiển thị ngay đầu trang 3 thẻ thông tin quan trọng nhất của khách hàng gồm Phương tiện đang dùng (biển số, mẫu xe, loại xe), Mức pin hiện tại (kèm thanh tiến trình trực quan) và Số dư ví điện tử. Bên dưới liệt kê các trạm sạc cùng danh sách cổng còn trống để khách nhấn \textbf{Bắt đầu sạc} (kiểm tra điều kiện pin dưới 99,9\% và số dư tối thiểu 10.000 VND) và danh sách tủ đổi pin để khách đi xe máy điện thực hiện \textbf{Đổi pin ngay}.
+    \item \textbf{Bản đồ và Chỉ đường ngắn nhất (F2):} Cho phép khách hàng quan sát các trạm sạc và tủ đổi pin quanh khu vực TP. Đà Nẵng, đặt lại vị trí hiện tại (mặc định tại ĐH Bách Khoa Đà Nẵng) hoặc nhấn phím N để hệ thống tự chọn trạm còn chỗ trống gần nhất. Khi chọn một trạm, hệ thống vẽ ngay tuyến đường ngắn nhất bằng nét xanh dương, hiển thị tổng chiều dài (km), thời gian dự kiến (phút), tên cây cầu/giao lộ đi qua và nút bắt đầu dịch vụ trực tiếp.
+    \item \textbf{Mô phỏng sạc trực tiếp 60x và Biên lai điện tử:} Sau khi chọn cổng sạc, giao diện chuyển sang màn hình theo dõi trực tiếp với tốc độ mô phỏng nhanh gấp 60 lần thời gian thực (1 giây thực tế tương đương 1 phút sạc), giúp giảng viên và sinh viên dễ quan sát diễn biến quá trình sạc ngay khi chạy thử. Màn hình cập nhật liên tục 4 thẻ thông số (Mức pin \%, Điện năng nạp kWh, Thời gian sạc và Chi phí tạm tính). Phiên sạc kết thúc an toàn khi người dùng bấm dừng, khi pin đạt 100\% hoặc khi chi phí chạm số dư ví; hệ thống tự trừ ví, cộng sản lượng vào đồng hồ điện của trạm, trả cổng về Trống, đồng bộ SQL Server và hiển thị Biên lai điện tử chi tiết.
+    \item \textbf{Lịch sử hóa đơn (F3) và Hồ sơ Tài khoản (F4):} Thẻ Lịch sử hiển thị toàn bộ các giao dịch sạc và đổi pin của riêng khách hàng đó theo thứ tự mới nhất lên đầu. Thẻ Tài khoản cho phép khách tự chỉnh sửa họ tên, số điện thoại, loại phương tiện (Ô tô điện / Xe máy điện), mẫu xe, biển số, dung lượng pin, mức pin hiện tại và thực hiện đổi mật khẩu (yêu cầu nhập đúng mật khẩu cũ).
+\end{itemize}
+
+Để thể hiện rõ luồng xử lý kiểm tra điều kiện và ràng buộc an toàn ở phía sau giao diện, Hình 3 trình bày lưu đồ của 3 quy trình nghiệp vụ cốt lõi nhất trong hệ thống gồm: Mô phỏng sạc kẹp biên kép, Đổi pin nhanh đa hình và Tìm đường ngắn nhất Dijkstra.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=14.20cm,height=8.60cm,keepaspectratio]{images/fig_07_flowcharts.png}
+    \caption{Lưu đồ thuật toán 3 quy trình nghiệp vụ cốt lõi: Mô phỏng sạc 60x, Đổi pin nhanh và Tìm đường Dijkstra}
+\end{figure}
+\FloatBarrier
+\section{THIẾT KẾ CẤU TRÚC DỮ LIỆU}
+\FloatBarrier
+\subsection{Phát biểu bài toán và thiết kế cơ sở dữ liệu}
+Bài toán đặt ra là cần tổ chức lưu trữ đồng bộ hai lớp dữ liệu: \textbf{lớp lưu trữ bền vững} trên Microsoft SQL Server để không mất dữ liệu khi tắt ứng dụng, và \textbf{lớp cấu trúc dữ liệu trong bộ nhớ RAM} để giao diện đồ họa 60 FPS có thể hiển thị, tìm kiếm, sắp xếp và tính toán thống kê mượt mà không bị trễ do phải liên tục truy vấn đĩa cứng.
+
+Khi khởi động, lớp Database đọc thông tin cấu hình từ tệp Data/db\_config.txt (mặc định máy chủ .\textbackslash\{\}SQLEXPRESS, cơ sở dữ liệu EVC\_System, xác thực Windows Trusted\_Connection=yes), tự động dò trình điều khiển ODBC phù hợp và kết nối. Nếu cơ sở dữ liệu hoặc các bảng chưa tồn tại, hàm ensureTables() sẽ tự động tạo đầy đủ 7 bảng cùng toàn bộ ràng buộc khóa chính, khóa ngoại và miền giá trị. Sau đó DataManager::loadAll() nạp toàn bộ dữ liệu vào các lớp quản lý và dựng các bảng băm chỉ mục. Mỗi khi phát sinh nghiệp vụ làm thay đổi dữ liệu (hoặc khi đóng chương trình), Database::saveAll() ghi đồng bộ toàn bộ 7 bảng trong \textbf{một giao dịch duy nhất} (OdbcTransaction): nếu bất kỳ bảng nào gặp lỗi kết nối hoặc vi phạm ràng buộc, giao dịch lập tức tự hoàn tác (ROLLBACK) để dữ liệu luôn nhất quán.
+
+\textbf{Mô tả dữ liệu đầu vào (Input):} Dữ liệu đầu vào của hệ thống gồm 2 nguồn chính:\nopagebreak
+
+\begin{itemize}
+    \item \textbf{Dữ liệu lưu trữ từ cơ sở dữ liệu SQL Server (7 bảng):} Gồm tài khoản quản trị (Admins), hồ sơ khách hàng và xe điện (Customers), danh mục trạm sạc (Stations), danh sách cổng sạc (Ports), danh mục tủ đổi pin (SwapStations), lịch sử phiên dịch vụ (Sessions) và hóa đơn thanh toán (Invoices).
+    \item \textbf{Dữ liệu tương tác từ người dùng và các ràng buộc toàn vẹn:} Dữ liệu nhập từ bàn phím trên giao diện (tài khoản, mật khẩu, thông tin trạm/cổng, số tiền nạp, thao tác sạc/đổi pin, tọa độ xuất phát) đều phải vượt qua hai lớp kiểm tra: kiểm tra hợp lệ ở tầng Giao diện/Nghiệp vụ và ràng buộc CHECK/UNIQUE/FOREIGN KEY ở SQL Server (mã định danh không rỗng và không trùng, tên đăng nhập duy nhất, dung lượng pin > 0, phần trăm pin nằm trong 0–100\%, số dư ví không âm, số pin đầy không vượt quá tổng số hộc của tủ).
+\end{itemize}
+
+\textbf{Mô tả dữ liệu đầu ra (Output):} Kết quả xử lý xuất ra cho người dùng dưới nhiều dạng trực quan gồm: các thẻ thống kê tổng quan và lưới trạng thái cổng sạc theo màu; danh sách lọc và sắp xếp trạm sạc, khách hàng, hóa đơn; tuyến đường ngắn nhất kèm quãng đường và thời gian dự kiến trên bản đồ TP. Đà Nẵng; bảng thông số sạc trực tiếp và Biên lai thanh toán điện tử; chuỗi thông báo ngắn (Toast); đồng thời cập nhật đồng bộ toàn bộ 7 bảng dữ liệu xuống SQL Server.
+
+Chi tiết cấu trúc cột, kiểu dữ liệu, khóa liên kết và các ràng buộc kiểm tra của 7 bảng trong cơ sở dữ liệu EVC\_System được đặc tả ở Bảng 4 và minh họa qua sơ đồ liên kết thực thể (ERD) ở Hình 4.\nopagebreak
+
+\FloatBarrier\Needspace{7\baselineskip}
+{\fontsize{10pt}{13pt}\selectfont\renewcommand{\arraystretch}{1.20}\setlength{\tabcolsep}{4pt}\arrayrulecolor{TblBorder}
+\begin{longtable}{|L{2.38cm}|L{4.76cm}|L{3.02cm}|L{4.49cm}|}
+\caption{Đặc tả chi tiết 7 bảng dữ liệu và ràng buộc trong CSDL SQL Server EVC\_System} \\
+\hline\rowcolor{TblHeader}
+\tblhdr{Tên bảng} & \tblhdr{Các cột chính \& kiểu dữ liệu} & \tblhdr{Khóa \& Liên kết} & \tblhdr{Ràng buộc CHECK \& Ý nghĩa} \\
+\hline\endfirsthead
+\hline\rowcolor{TblHeader}
+\tblhdr{Tên bảng} & \tblhdr{Các cột chính \& kiểu dữ liệu} & \tblhdr{Khóa \& Liên kết} & \tblhdr{Ràng buộc CHECK \& Ý nghĩa} \\
+\hline\endhead
+\hline\endfoot
+\rowcolor{white} \textbf{Admins} & id NVARCHAR(32), username NVARCHAR(64), password NVARCHAR(128) & PK: id; UNIQUE: username & id, username, password không rỗng; lưu danh sách tài khoản Quản trị viên. \\
+\hline
+\rowcolor{TblAlt} \textbf{Customers} & id, username, password, name, phone, licensePlate, carModel, batteryCapacity FLOAT, balance FLOAT, batteryPercent FLOAT, vehicleType INT & PK: id; UNIQUE: username & batteryCapacity > 0; balance $\ge$ 0; batteryPercent $\in$ [0, 100]; vehicleType $\in$ \{0: Ô tô, 1: Xe máy\}. \\
+\hline
+\rowcolor{white} \textbf{Stations} & stationId NVARCHAR(32), name NVARCHAR(128), address NVARCHAR(256), totalKWh FLOAT, latitude FLOAT, longitude FLOAT & PK: stationId & stationId, name không rỗng; totalKWh $\ge$ 0; lưu thông tin và tọa độ GPS từng trạm sạc. \\
+\hline
+\rowcolor{TblAlt} \textbf{Ports} & stationId, portId, type INT, powerKW FLOAT, status INT, pricePerKWh FLOAT, currentSessionId NVARCHAR(64) & PK: (stationId, portId); FK: stationId $\to$ Stations (CASCADE) & type $\in$ \{0,1,2\}; powerKW > 0; status $\in$ \{0,1,2\}; pricePerKWh $\ge$ 0; nếu status=1 thì currentSessionId không rỗng. \\
+\hline
+\rowcolor{white} \textbf{SwapStations} & stationId, name, address, totalSlots INT, availableBatteries INT, swapFee FLOAT, totalKWh FLOAT, latitude, longitude & PK: stationId & totalSlots > 0; 0 $\le$ availableBatteries $\le$ totalSlots; swapFee > 0; totalKWh $\ge$ 0. \\
+\hline
+\rowcolor{TblAlt} \textbf{Sessions} & sessionId NVARCHAR(64), customerId, stationId, portId, startTime BIGINT, endTime BIGINT, energyKWh FLOAT, cost FLOAT, isActive BIT & PK: sessionId; FK: customerId $\to$ Customers (CASCADE) & startTime > 0; energyKWh $\ge$ 0; cost $\ge$ 0; đang hoạt động thì endTime=0, kết thúc thì endTime $\ge$ startTime. \\
+\hline
+\rowcolor{white} \textbf{Invoices} & invoiceId NVARCHAR(64), sessionId NVARCHAR(64), customerId NVARCHAR(32), totalAmount FLOAT, date BIGINT & PK: invoiceId; UNIQUE: sessionId; FK: sessionId $\to$ Sessions, customerId $\to$ Customers & totalAmount $\ge$ 0; date > 0; bảo đảm mỗi phiên hoàn tất ứng với tối đa một hóa đơn duy nhất. \\
+\hline
+\end{longtable}}
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=13.80cm,height=7.60cm,keepaspectratio]{images/fig_09_erd_sqlserver.png}
+    \caption{Sơ đồ liên kết thực thể (ERD) gồm 7 bảng dữ liệu trong cơ sở dữ liệu EVC\_System}
+\end{figure}
+\FloatBarrier
+\subsection{Phân tích và cài đặt cấu trúc dữ liệu trong bộ nhớ}
+Thay vì phụ thuộc hoàn toàn vào thư viện chuẩn STL, nhóm đã tự thiết kế và cài đặt các cấu trúc dữ liệu nền tảng bằng khuôn mẫu lớp (Class Template) ngay trong tệp EVC\_System/core/Models.h. Việc tự cài đặt giúp nắm vững cơ chế quản lý bộ nhớ động trên Heap, áp dụng quy tắc bộ ba (Rule of Three: hàm tạo sao chép, toán tử gán sao chép và hàm hủy) để chống rò rỉ bộ nhớ, đồng thời tối ưu trực tiếp cho các thao tác tra cứu, sắp xếp và hiển thị trong ứng dụng.
+
+\textbf{1. Mảng động MyVector<T>:} Lưu trữ các phần tử liên tiếp trên bộ nhớ Heap thông qua con trỏ data, số lượng phần tử hiện tại count và sức chứa cap. Khi mảng rỗng và nhận phần tử đầu tiên, mảng cấp phát 8 ô nhớ; mỗi khi đầy (count >= cap), hàm reserve() tự động cấp phát vùng nhớ mới có kích thước gấp đôi (cap * 2), sao chép dữ liệu cũ sang rồi giải phóng vùng nhớ cũ (Hình 5). Nhờ cơ chế nhân đôi này, thao tác thêm vào cuối push\_back() đạt độ phức tạp trung bình $O(1)$ amortized, truy cập phần tử theo chỉ số qua toán tử [] đạt $O(1)$, còn hàm at(index) kiểm tra biên và ném ngoại lệ std::out\_of\_range nếu vượt quá phạm vi hợp lệ. Ngoài ra, lớp cung cấp cặp con trỏ duyệt begin()/end() để sử dụng trực tiếp với vòng lặp for (auto\& x : vec) hiện đại của C++11.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=14.00cm,height=4.40cm,keepaspectratio]{images/fig_03_myvector.png}
+    \caption{Minh họa cơ chế mở rộng dung lượng gấp đôi của mảng động MyVector}
+\end{figure}
+\textbf{2. Bảng băm nối kết MyHashMap<V> và Kho chỉ mục tổng hợp IndexedStore<T, KeyExtractor>:} Trong quá trình vận hành, hệ thống liên tục cần tra cứu thông tin theo chuỗi khóa (như kiểm tra tên đăng nhập, tìm trạm theo stationId, tìm khách hàng theo customerId hoặc kiểm tra phiên sạc đang chạy). Nếu chỉ duyệt tuyến tính trên mảng động sẽ tốn $O(n)$ cho mỗi lần tìm kiếm. Vì vậy nhóm cài đặt bảng băm MyHashMap<V> dùng hàm băm \textbf{FNV-1a 32-bit} (khởi tạo giá trị cơ sở 2166136261u, mỗi byte ký tự thực hiện phép XOR rồi nhân với số nguyên tố 16777619u) để phân bố đều khóa chuỗi vào mảng các ngăn buckets. Trường hợp hai khóa có cùng chỉ số ngăn (đụng độ) được xử lý bằng \textbf{danh sách liên kết đơn (Separate Chaining)} thông qua cấu trúc HashNode. Khi hệ số tải vượt quá 0,75 ((itemCount + 1) * 4 > bucketCount * 3), bảng băm tự gọi rehash(bucketCount * 2) nhân đôi số ngăn và phân bổ lại nút để duy trì độ phức tạp tra cứu, thêm và xóa trung bình ở mức $O(1)$.
+
+Để tránh viết lặp mã đồng bộ chỉ mục ở nhiều lớp quản lý, nhóm tiếp tục đóng gói một mảng động MyVector<T> đi kèm một bảng băm ánh xạ MyHashMap<size\_t> thành khuôn mẫu IndexedStore<T, KeyExtractor> (Hình 6). Nhờ vậy, mỗi danh sách thực thể vừa có thể duyệt tuần tự liên tiếp rất nhanh trên giao diện vừa tra cứu tức thì $O(1)$ qua hàm findById(key) mà luôn bảo toàn tính nhất quán giữa chỉ mục và dữ liệu (khi xóa phần tử bằng removeByIdIf(), chỉ mục được tự động dựng lại). Hình 7 trích dẫn đoạn mã nguồn cài đặt hàm băm FNV-1a, hàm chèn MyHashMap::put và hàm tra cứu IndexedStore::findById.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=14.00cm,height=4.40cm,keepaspectratio]{images/fig_04_myhashmap_indexedstore.png}
+    \caption{Minh họa cách kết hợp bảng băm MyHashMap và mảng động trong IndexedStore}
+\end{figure}
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=14.00cm,height=8.50cm,keepaspectratio]{images/code_01_hashmap_store.png}
+    \caption{Mã nguồn cài đặt hàm băm FNV-1a, bảng băm MyHashMap và kho chỉ mục IndexedStore}
+\end{figure}
+\textbf{3. Hàng đợi vòng MyQueue<T> (Circular Queue / Ring Buffer):} Khi người dùng thực hiện liên tiếp nhiều thao tác (như nạp tiền, sửa thông tin, lưu dữ liệu), nhiều thông báo ngắn (Toast) có thể sinh ra gần nhau. Nếu chỉ dùng một biến chuỗi duy nhất thì thông báo sau sẽ lập tức ghi đè thông báo trước. Nhóm tự cài đặt hàng đợi vòng MyQueue<T> sử dụng mảng động buffer cùng hai chỉ số head (đầu hàng đợi) và tail (vị trí chèn tiếp theo) xoay vòng theo phép chia dư \% cap (Hình 8). Hai thao tác thêm cuối enqueue() và lấy đầu dequeue() đều đạt độ phức tạp $O(1)$ mà không cần dịch chuyển toàn bộ phần tử; khi hàng đợi đầy sẽ tự mở rộng gấp đôi sức chứa thông qua grow().
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=14.00cm,height=4.40cm,keepaspectratio]{images/fig_05_myqueue.png}
+    \caption{Minh họa cấu trúc hàng đợi vòng MyQueue dùng cho hàng đợi thông báo Toast}
+\end{figure}
+\Needspace{9.8cm}
+\textbf{4. Các bảng băm dẫn xuất và cơ chế Bộ đệm cờ bẩn (Dirty-Flag Cache) trong SessionManager:} Do vòng lặp đồ họa Raylib vẽ lại toàn bộ khung hình 60 lần mỗi giây (60 FPS), nếu mỗi khung hình đều quét lại toàn bộ danh sách phiên sạc và hóa đơn để cộng tổng doanh thu hay chạy lại thuật toán sắp xếp thì sẽ gây lãng phí CPU. Nhóm áp dụng hai kỹ thuật tối ưu gọn nhẹ ngay trong SessionManager: (a) duy trì sẵn các biến cộng dồn cachedTotalRevenue, cachedTotalEnergy cùng 3 bảng băm phụ activeCustIndex, customerHistorySet, stationKWhMap giúp mọi truy vấn thống kê Dashboard đạt $O(1)$; và (b) dùng bộ đệm cachedDisplayInvoices kèm cờ displayCacheDirty: danh sách hóa đơn gốc invoices luôn giữ nguyên thứ tự thời gian, còn danh sách hiển thị chỉ chạy MergeSort đúng một lần khi người dùng đổi tiêu chí sắp xếp hoặc khi có hóa đơn mới phát sinh. Bảng 5 tổng hợp toàn bộ các cấu trúc dữ liệu trọng tâm được sử dụng trong bộ nhớ RAM của chương trình.\nopagebreak
+
+\FloatBarrier\Needspace{7\baselineskip}
+{\fontsize{10pt}{13pt}\selectfont\renewcommand{\arraystretch}{1.20}\setlength{\tabcolsep}{4pt}\arrayrulecolor{TblBorder}
+\begin{longtable}{|L{3.67cm}|L{3.94cm}|L{2.98cm}|L{4.08cm}|}
+\caption{Tổ chức các cấu trúc dữ liệu trọng tâm trong bộ nhớ RAM của hệ thống} \\
+\hline\rowcolor{TblHeader}
+\tblhdr{Tên biến / Cấu trúc} & \tblhdr{Kiểu dữ liệu C++} & \tblhdr{Lớp sở hữu} & \tblhdr{Ý nghĩa và vai trò trong hệ thống} \\
+\hline\endfirsthead
+\hline\rowcolor{TblHeader}
+\tblhdr{Tên biến / Cấu trúc} & \tblhdr{Kiểu dữ liệu C++} & \tblhdr{Lớp sở hữu} & \tblhdr{Ý nghĩa và vai trò trong hệ thống} \\
+\hline\endhead
+\hline\endfoot
+\rowcolor{white} \textbf{adminStore, customerStore} & IndexedStore<\allowbreak{}Admin, UserIdKey>, IndexedStore<\allowbreak{}Customer, UserIdKey> & UserManager & Lưu danh sách Quản trị viên, Khách hàng và lập chỉ mục tra cứu nhanh theo ID $O(1)$. \\
+\hline
+\rowcolor{TblAlt} \textbf{adminUserIndex, customerUserIndex} & MyHashMap<\allowbreak{}size\_\allowbreak{}t> & UserManager & Ánh xạ tên đăng nhập (username) sang vị trí trong mảng phục vụ đăng nhập và kiểm tra trùng $O(1)$. \\
+\hline
+\rowcolor{white} \textbf{stationStore, swapStore} & IndexedStore<\allowbreak{}ChargingStation, StationIdKey>, IndexedStore<\allowbreak{}SwapStation, StationIdKey> & StationManager & Lưu toàn bộ Trạm sạc điện và Tủ đổi pin, hỗ trợ duyệt bảng và tra cứu theo mã $O(1)$. \\
+\hline
+\rowcolor{TblAlt} \textbf{ports} & MyVector<\allowbreak{}ChargingPort> & ChargingStation & Mảng động lưu danh sách các cổng sạc thuộc từng trạm sạc điện. \\
+\hline
+\rowcolor{white} \textbf{sessionStore} & IndexedStore<\allowbreak{}ChargingSession, SessionIdKey> & SessionManager & Lưu toàn bộ lịch sử phiên sạc và đổi pin, tra cứu theo mã phiên $O(1)$. \\
+\hline
+\rowcolor{TblAlt} \textbf{invoices} & MyVector<\allowbreak{}Invoice> & SessionManager & Lưu danh sách hóa đơn gốc theo đúng trình tự thời gian lập, hỗ trợ getLastInvoice() chính xác. \\
+\hline
+\rowcolor{white} \textbf{activeCustIndex} & MyHashMap<\allowbreak{}size\_\allowbreak{}t> & SessionManager & Ánh xạ customerId sang chỉ số phiên đang sạc để khôi phục và kết thúc phiên $O(1)$. \\
+\hline
+\rowcolor{TblAlt} \textbf{customerHistorySet, stationKWhMap} & MyHashMap<\allowbreak{}bool>, MyHashMap<\allowbreak{}float> & SessionManager & Kiểm tra nhanh khách đã có giao dịch trước khi xóa và tra cứu tổng kWh từng trạm $O(1)$. \\
+\hline
+\rowcolor{white} \textbf{cachedDisplayInvoices} & MyVector<\allowbreak{}Invoice> + bool displayCacheDirty & SessionManager & Bộ đệm danh sách hóa đơn đã sắp xếp theo 4 tiêu chí, tránh chạy lại sắp xếp trên mỗi khung hình 60 FPS. \\
+\hline
+\rowcolor{TblAlt} \textbf{queue (ToastManager)} & MyQueue<\allowbreak{}ToastItem> & UI::\allowbreak{}ToastManager & Hàng đợi vòng FIFO xếp lịch hiển thị tuần tự các thông báo ngắn không bị đè chồng lên nhau. \\
+\hline
+\end{longtable}}
+\FloatBarrier
+\subsection{Các thuật toán trọng tâm và đánh giá độ phức tạp}
+Bên cạnh các cấu trúc dữ liệu tự cài đặt, hệ thống ứng dụng 4 nhóm thuật toán chính [4], [5] để giải quyết trọn vẹn các bài toán sắp xếp, tìm đường đi ngắn nhất, mô phỏng sạc/đổi pin và tìm kiếm tiếng Việt.
+
+\textbf{1. Thuật toán sắp xếp kết hợp MergeSort + InsertionSort (MyVector::sort):} Phần mềm thường xuyên cần sắp xếp danh sách khách hàng theo số dư ví, danh sách hóa đơn theo tổng tiền hoặc ngày lập, và danh sách trạm sạc trên bản đồ theo khoảng cách tăng dần. Để bảo đảm vừa nhanh trong mọi trường hợp xấu nhất vừa giữ được \textbf{tính ổn định} (các bản ghi có cùng giá trị khóa giữ nguyên thứ tự tương đối ban đầu), nhóm cài đặt thuật toán MergeSort chia để trị kết hợp ngưỡng chuyển đổi sang InsertionSort cho các mảng con nhỏ có kích thước right - left <= 16.
+
+Cách kết hợp này mang lại hai lợi ích rõ rệt: với mảng lớn, hàm sort() chỉ cấp phát \textbf{duy nhất một mảng phụ aux[n]} rồi dùng lại xuyên suốt các lời gọi đệ quy, nhờ đó tránh cấp phát/giải phóng liên tục và giữ độ phức tạp thời gian $\Theta(n \log n)$ ổn định trong mọi trường hợp; còn khi chia nhỏ xuống dưới 17 phần tử, insertionSort() thực thi trực tiếp tại chỗ với chi phí vòng lặp thấp và tận dụng tốt bộ nhớ đệm L1 của CPU. Điều kiện trộn if (!comp(data[j], data[i])) luôn ưu tiên lấy phần tử nửa trái khi hai phần tử bằng nhau, bảo toàn tuyệt đối tính ổn định. Hình 9 minh họa sơ đồ chia để trị cùng biểu đồ tăng trưởng chi phí, còn Hình 10 trình bày mã nguồn cài đặt thực tế.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=14.00cm,height=6.40cm,keepaspectratio]{images/fig_06_mergesort_bigo.png}
+    \caption{Sơ đồ chia để trị MergeSort + InsertionSort và biểu đồ so sánh tốc độ tăng trưởng chi phí}
+\end{figure}
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=14.00cm,height=8.40cm,keepaspectratio]{images/code_02_mergesort.png}
+    \caption{Mã nguồn cài đặt thuật toán sắp xếp kết hợp MergeSort + InsertionSort trong MyVector}
+\end{figure}
+\textbf{2. Thuật toán tìm đường ngắn nhất Dijkstra trên đồ thị giao thông TP. Đà Nẵng (MapService):} Để ứng dụng có thể chỉ đường hoàn toàn ngoại tuyến mà không phụ thuộc vào khóa API bản đồ hay kết nối Internet, nhóm xây dựng mô hình đồ thị vô hướng có trọng số dương mô phỏng mạng lưới giao thông trọng điểm của TP. Đà Nẵng trong services/MapService.cpp. Đồ thị gồm \textbf{27 đỉnh giao lộ} (17 đỉnh thuộc bờ Tây sông Hàn từ KCN Hòa Khánh, ĐH Bách Khoa, Ngã 3 Huế, Ga Đà Nẵng, Sân bay đến Ngã 4 Cẩm Lệ; và 10 đỉnh thuộc bờ Đông sông Hàn từ Ngô Quyền, Vincom Plaza, Biển Mỹ Khê đến FPT Complex), kết nối bởi \textbf{44 cạnh đường bộ} trong đó có \textbf{5 cạnh cầu bắc qua sông Hàn} (Cầu Thuận Phước, Cầu Sông Hàn, Cầu Rồng, Cầu Trần Thị Lý và Cầu Tiên Sơn) cùng bảng \textbf{13 điểm mốc địa danh cố định}.
+
+Trọng số của mỗi cạnh $(u, v)$ là khoảng cách địa lý thực tế (đơn vị km) tính từ tọa độ vĩ độ/kinh độ WGS84 bằng công thức \textbf{Haversine} với bán kính trung bình Trái Đất $R = 6371\text{ km}$:\nopagebreak
+
+\begin{equation*}
+    a = \sin^2\!\left(\frac{\Delta\varphi}{2}\right) + \cos(\varphi_1)\cos(\varphi_2)\sin^2\!\left(\frac{\Delta\lambda}{2}\right), \qquad d = 2R\,\operatorname{atan2}\!\left(\sqrt{a},\,\sqrt{1-a}\right)
+\end{equation*}
+
+Quy trình tìm tuyến đường trong MapService::findShortestPath(fromLat, fromLon, toLat, toLon) gồm 4 bước rõ ràng: (1) tính khoảng cách đường chim bay directKm và tìm hai nút giao lộ gần điểm đi/điểm đến nhất (startNode, endNode); nếu hai điểm nằm rất gần nhau (directKm < 0,35 km) hoặc cùng thuộc một giao lộ thì nối thẳng ngay; (2) ngược lại chạy hàm runDijkstra(startNode) theo chiến lược tham lam $O(V^2)$ (do $V = 27$ rất gọn nên chỉ thực hiện vài trăm phép toán, hoàn tất trong dưới 0,1 mili-giây); (3) truy vết ngược mảng parent[] từ endNode về startNode, loại bỏ điểm nối trùng nếu khoảng cách tới giao lộ nhỏ hơn 40 m; và (4) tổng hợp chiều dài thực tế (snapStartKm + dist[endNode] + snapEndKm), ước tính thời gian di chuyển theo vận tốc trung bình đô thị 35 km/h và ưu tiên hiển thị tên cây cầu sông Hàn mà tuyến đường đi qua. Hình 11 trình bày đoạn mã nguồn cài đặt hàm MapService::runDijkstra.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=14.00cm,height=9.20cm,keepaspectratio]{images/code_03_dijkstra.png}
+    \caption{Mã nguồn cài đặt thuật toán tìm đường ngắn nhất Dijkstra trên đồ thị TP. Đà Nẵng}
+\end{figure}
+\Needspace{9.8cm}
+\textbf{3. Thuật toán mô phỏng sạc điện kẹp biên kép và chuẩn hóa tìm kiếm tiếng Việt UTF-8 không dấu:} Trong quá trình sạc điện trực tiếp (DrawCustomerCharging và SessionManager::endSession), khoảng thời gian sạc thực tế $\Delta t$ (giây) được quy đổi sang giờ sạc mô phỏng theo hệ số phóng đại 60 lần (1 giây thực tế = 1 phút sạc), từ đó tính điện năng nạp và chi phí tạm tính theo công thức:\nopagebreak
+
+\begin{equation*}
+    E = P \times \frac{\Delta t \times 60}{3600}\ (\text{kWh}), \qquad E_{\max} = \text{Cap} \times \frac{100 - \text{Pin}\%}{100}, \qquad M = E \times \text{Đơn giá}
+\end{equation*}
+
+Cơ chế \textbf{kẹp biên kép} luôn kiểm tra đồng thời hai ngưỡng an toàn trên từng khung hình và khi chốt hóa đơn: thứ nhất, nếu $E \ge E_{\max}$ thì giữ $E = E_{\max}$ và tự dừng sạc ngay khi pin đạt 100\%; thứ hai, nếu chi phí $M \ge \text{balance}$ thì cắt $M = \text{balance}$, tính ngược lại lượng điện $E = M / \text{Đơn giá}$ và dừng sạc tức thì để bảo đảm số dư ví của khách hàng không bao giờ bị âm. Song song với đó, bộ hàm Algorithm::normalizeVietnamese() và containsText() giải mã từng ký tự UTF-8 đa byte (2–3 byte), ánh xạ toàn bộ nguyên âm tiếng Việt có dấu cùng cặp ký tự Đ/đ về chữ thường ASCII không dấu và bỏ qua các dấu tổ hợp (0x0300–0x036F). Nhờ đó, người dùng chỉ cần gõ bach khoa hay dien bien phu là hệ thống vẫn tìm chính xác ĐH Bách Khoa Đà Nẵng hoặc Điện Biên Phủ.
+
+Bảng 6 tổng hợp đầy đủ độ phức tạp thời gian và không gian của các cấu trúc dữ liệu và thuật toán trọng tâm được cài đặt trong toàn bộ hệ thống.\nopagebreak
+
+\FloatBarrier\Needspace{7\baselineskip}
+{\fontsize{10pt}{13pt}\selectfont\renewcommand{\arraystretch}{1.20}\setlength{\tabcolsep}{4pt}\arrayrulecolor{TblBorder}
+\begin{longtable}{|L{3.94cm}|L{4.31cm}|C{3.30cm}|C{3.12cm}|}
+\caption{Tổng hợp độ phức tạp thời gian và không gian của các cấu trúc dữ liệu và thuật toán} \\
+\hline\rowcolor{TblHeader}
+\tblhdr{Cấu trúc / Thuật toán} & \tblhdr{Ứng dụng thực tế trong hệ thống} & \tblhdr{Độ phức tạp thời gian} & \tblhdr{Độ phức tạp không gian} \\
+\hline\endfirsthead
+\hline\rowcolor{TblHeader}
+\tblhdr{Cấu trúc / Thuật toán} & \tblhdr{Ứng dụng thực tế trong hệ thống} & \tblhdr{Độ phức tạp thời gian} & \tblhdr{Độ phức tạp không gian} \\
+\hline\endhead
+\hline\endfoot
+\rowcolor{white} \textbf{MyVector::\allowbreak{}push\_\allowbreak{}back / operator[]} & Thêm và truy cập phần tử trạm, cổng, khách, hóa đơn & $O(1)$ amortized / $O(1)$ & $O(n)$ \\
+\hline
+\rowcolor{TblAlt} \textbf{MyVector::\allowbreak{}removeAt / erase} & Xóa cổng sạc, trạm sạc hoặc khách hàng theo vị trí & $O(n)$ & $O(1)$ phụ \\
+\hline
+\rowcolor{white} \textbf{MyHashMap::\allowbreak{}put / get / remove} & Đăng nhập theo username, tra cứu chỉ mục theo ID & Trung bình $O(1)$ (xấu nhất $O(n)$) & $O(n + B)$ \\
+\hline
+\rowcolor{TblAlt} \textbf{IndexedStore::\allowbreak{}findById} & Tìm nhanh khách hàng, trạm sạc, tủ đổi pin, phiên sạc & Trung bình $O(1)$ & $O(n)$ \\
+\hline
+\rowcolor{white} \textbf{MyQueue::\allowbreak{}enqueue / dequeue} & Hàng đợi vòng hiển thị thông báo ngắn (ToastManager) & $O(1)$ amortized / $O(1)$ & $O(k)$ \\
+\hline
+\rowcolor{TblAlt} \textbf{MergeSort + InsertionSort} & Sắp xếp khách theo số dư, hóa đơn theo tiền/ngày, trạm theo khoảng cách & $\Theta(n \log n)$ mọi trường hợp & $O(n)$ (1 mảng aux) \\
+\hline
+\rowcolor{white} \textbf{Dirty-Flag Cache \& Hash dẫn xuất} & Thống kê doanh thu, tổng kWh, hiển thị hóa đơn 60 FPS & $O(1)$ khi cache sạch & $O(n)$ \\
+\hline
+\rowcolor{TblAlt} \textbf{Dijkstra trên đồ thị Đà Nẵng} & Tìm đường đi ngắn nhất giữa 27 giao lộ và 44 đoạn đường & $O(V^2 + V \cdot E)$ & $O(V)$ \\
+\hline
+\rowcolor{white} \textbf{Chuẩn hóa tìm kiếm UTF-8} & Lọc không dấu tên khách hàng, biển số, hóa đơn, trạm sạc & $O(L_1 + L_2)$ theo độ dài chuỗi & $O(L_1 + L_2)$ \\
+\hline
+\end{longtable}}
+\FloatBarrier
+\section{PHÂN TÍCH HƯỚNG ĐỐI TƯỢNG VÀ TRIỂN KHAI HỆ THỐNG}
+\FloatBarrier
+\subsection{Cấu trúc hệ thống hướng đối tượng}
+Toàn bộ mã nguồn nghiệp vụ, dịch vụ và giao diện của EVC Bách Khoa được tổ chức xoay quanh 4 tính chất cốt lõi của Lập trình Hướng đối tượng [1], [2], kết hợp cùng nạp chồng toán tử, khuôn mẫu Template và kỹ thuật quản lý tài nguyên tự động RAII để mã nguồn mạch lạc, giảm tối đa trùng lặp và dễ mở rộng:\nopagebreak
+
+\begin{itemize}
+    \item \textbf{Tính Đóng gói (Encapsulation):} Mọi dữ liệu nhạy cảm hoặc có ràng buộc nghiệp vụ như password, balance, batteryPercent, availableBatteries, totalKWh và trạng thái status của cổng sạc đều được khai báo private hoặc protected. Việc đọc và thay đổi dữ liệu bắt buộc đi qua các phương thức kiểm soát hợp lệ (ví dụ setBatteryPercent() luôn kẹp giá trị trong khoảng [0, 100], deductBalance() không cho phép số dư âm, consumeOneBattery() kiểm tra tồn kho > 0 trước khi trừ).
+    \item \textbf{Tính Kế thừa (Inheritance):} Hệ thống tổ chức 4 cây kế thừa rõ ràng và sát thực tế: (1) User $\to$ Admin, Customer (chia sẻ thuộc tính đăng nhập id, username, password, role); (2) Vehicle $\to$ ElectricCar, ElectricMotorbike (chia sẻ biển số, mẫu xe, dung lượng và mức pin); (3) StationBase $\to$ ChargingStation, SwapStation (chia sẻ mã trạm, tên, địa chỉ, đồng hồ điện ElectricMeter và tọa độ GPS); và (4) IScreen $\to$ LoginScreen, AdminScreenBase (kế thừa nhiều mức tới 5 màn hình Admin), cùng 3 màn hình Customer.
+    \item \textbf{Tính Trừu tượng hóa và Đa hình (Abstraction \& Polymorphism):} Các lớp cơ sở khai báo các hàm thuần ảo (= 0) để từng lớp dẫn xuất tự định nghĩa hành vi đặc thù. Cụ thể, Vehicle định nghĩa canSwapBattery(), canChargeAtStation(), clone(); còn StationBase định nghĩa isVehicleSupported(const Vehicle\&), calculateServiceCost(), getAvailableUnits() và getMapStatusSummary(). Nhờ đó, khi khách hàng chọn đổi pin, hàm SessionManager::swapBattery() chỉ cần gọi duy nhất sw->isVehicleSupported(*c->getVehicle()) là hệ thống tự động cho phép Xe máy điện và từ chối Ô tô điện mà không cần rẽ nhánh if-else thủ công. Tương tự, vòng lặp chính của AppUI quản lý bảng con trỏ đa hình IScreen* screens[STATE\_COUNT] và gọi chung screens[currentState]->draw(), handleShortcuts(), getHelpText() cho cả 9 màn hình.
+    \item \textbf{Nạp chồng toán tử (Operator Overloading):} Nạp chồng toán tử == trên User, Customer, ChargingPort, StationBase, ChargingSession, Invoice để so sánh định danh tự nhiên; nạp chồng < và > trên Customer (so sánh số dư ví) và Invoice (so sánh tổng tiền, nếu bằng nhau so sánh thời gian lập) giúp gọi sortAscending()/sortDescending() trực tiếp; nạp chồng <\kern0pt< hỗ trợ in nhanh thông tin đối tượng ra luồng chuẩn và nạp chồng [] trên MyVector, MyHashMap.
+    \item \textbf{Khuôn mẫu (Template), Ngoại lệ (Exception) và RAII:} Sử dụng Class Template cho MyVector<T>, MyHashMap<V>, MyQueue<T>, IndexedStore<T, KeyExtractor> và Function Template cho Algorithm::generateNextId(), queryRows(), execBatch(). Tầng kết nối SQL Server định nghĩa lớp ngoại lệ riêng DbException kế thừa std::runtime\_error, đi kèm hai lớp RAII là OdbcStmt (tự giải phóng SQLHSTMT trong hàm hủy) và OdbcTransaction (tự động ROLLBACK nếu có ngoại lệ trước khi gọi commit()).
+\end{itemize}
+
+Sơ đồ lớp (Class Diagram) tổng thể thể hiện quan hệ kế thừa, hợp thành và phụ thuộc giữa các lớp chính trong chương trình được trình bày tại Hình 12.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=13.80cm,height=8.60cm,keepaspectratio]{images/fig_08_uml_class.png}
+    \caption{Biểu đồ lớp (Class Diagram) tổng thể của hệ thống EVC Bách Khoa}
+\end{figure}
+Hai điểm nhấn kỹ thuật quan trọng nhất về hướng đối tượng trong mã nguồn là cơ chế đa hình kép giữa cây kế thừa Vehicle với StationBase (Hình 13) và cơ chế đa hình điều phối màn hình IScreen kết hợp bảo vệ giao dịch SQL Server theo mẫu RAII OdbcTransaction [6] (Hình 14). Ngoài ra, lớp Customer sở hữu con trỏ đa hình Vehicle* vehicle nên cài đặt đầy đủ hàm tạo sao chép, toán tử gán và hàm hủy sử dụng phương thức ảo vehicle->clone() (mẫu Prototype [3]), bảo đảm sao chép sâu an toàn mỗi khi mảng động MyVector<Customer> mở rộng vùng nhớ hoặc sắp xếp.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=14.00cm,height=8.00cm,keepaspectratio]{images/code_04_polymorphism.png}
+    \caption{Mã nguồn đa hình phân cấp phương tiện Vehicle và trạm dịch vụ StationBase}
+\end{figure}
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=14.00cm,height=9.80cm,keepaspectratio]{images/code_05_iscreen_raii.png}
+    \caption{Mã nguồn giao diện trừu tượng IScreen và lớp bảo vệ giao dịch SQL Server theo cơ chế RAII}
+\end{figure}
+Bảng 7 tổng hợp phân rã chi tiết toàn bộ các nhóm lớp, tệp mã nguồn và trách nhiệm cụ thể theo đúng kiến trúc 3 tầng của dự án EVC\_System.\nopagebreak
+
+\FloatBarrier\Needspace{7\baselineskip}
+{\fontsize{10pt}{13pt}\selectfont\renewcommand{\arraystretch}{1.20}\setlength{\tabcolsep}{4pt}\arrayrulecolor{TblBorder}
+\begin{longtable}{|L{2.52cm}|L{3.53cm}|L{3.80cm}|L{4.81cm}|}
+\caption{Tổng hợp phân rã các lớp và tệp mã nguồn theo kiến trúc 3 tầng} \\
+\hline\rowcolor{TblHeader}
+\tblhdr{Tầng kiến trúc} & \tblhdr{Tên Lớp / Cấu trúc} & \tblhdr{Tệp mã nguồn} & \tblhdr{Trách nhiệm và Phương thức trọng tâm} \\
+\hline\endfirsthead
+\hline\rowcolor{TblHeader}
+\tblhdr{Tầng kiến trúc} & \tblhdr{Tên Lớp / Cấu trúc} & \tblhdr{Tệp mã nguồn} & \tblhdr{Trách nhiệm và Phương thức trọng tâm} \\
+\hline\endhead
+\hline\endfoot
+\rowcolor{white} \textbf{Tầng Lõi (CTDL)} & MyVector<T>, MyHashMap<V>, MyQueue<T>, IndexedStore<T> & core/\allowbreak{}Models.h & Các cấu trúc dữ liệu khuôn mẫu tự cài đặt, hàm băm FNV-1a, sắp xếp MergeSort+InsertionSort và chuẩn hóa tiếng Việt UTF-8. \\
+\hline
+\rowcolor{TblAlt} \textbf{Tầng Lõi (Thực thể)} & User, Admin, Customer, Vehicle, ElectricCar, ElectricMotorbike & core/\allowbreak{}Models.h, core/\allowbreak{}Models.cpp & Quản lý tài khoản, ví điện tử, phân cấp phương tiện đa hình (canSwapBattery, clone) và nạp chồng toán tử ==, <, >, <\kern0pt<. \\
+\hline
+\rowcolor{white} \textbf{Tầng Lõi (Hạ tầng)} & ElectricMeter, ChargingPort, StationBase, ChargingStation, SwapStation & core/\allowbreak{}Models.h, core/\allowbreak{}Models.cpp & Mô hình hóa đồng hồ điện, cổng sạc, trạm sạc và tủ đổi pin; đa hình kiểm tra phương tiện, tính phí và tóm tắt bản đồ. \\
+\hline
+\rowcolor{TblAlt} \textbf{Tầng Lõi (Giao dịch)} & ChargingSession, Invoice & core/\allowbreak{}Models.h, core/\allowbreak{}Models.cpp & Lưu thông tin phiên sạc/đổi pin (thời gian, kWh, chi phí, trạng thái) và hóa đơn thanh toán kèm toán tử so sánh. \\
+\hline
+\rowcolor{white} \textbf{Tầng Lõi (Điều phối)} & UserManager, StationManager, SessionManager, DataManager & core/\allowbreak{}Managers.h, core/\allowbreak{}Managers.cpp & Điều phối đăng nhập O(1), CRUD trạm/khách, nạp ví, sạc kẹp biên kép, đổi pin, cache thống kê O(1) và đồng bộ loadAll/\allowbreak{}saveAll. \\
+\hline
+\rowcolor{TblAlt} \textbf{Tầng Dịch vụ (CSDL)} & Database, DbException, OdbcStmt, OdbcTransaction & services/\allowbreak{}Database.h, services/\allowbreak{}Database.cpp & Kết nối SQL Server qua ODBC, tự tạo CSDL \& 7 bảng, Prepared Statement chống SQL Injection và giao dịch RAII tự rollback. \\
+\hline
+\rowcolor{white} \textbf{Tầng Dịch vụ (Bản đồ)} & MapService, GeoPoint, RoadNode, RoadEdge, RouteResult & services/\allowbreak{}MapService.h, services/\allowbreak{}MapService.cpp & Quản lý 13 điểm mốc Đà Nẵng, đồ thị 27 nút – 44 cạnh – 5 cầu sông Hàn, tính Haversine và tìm đường Dijkstra O(V$^2$). \\
+\hline
+\rowcolor{TblAlt} \textbf{Tầng Giao diện (Nền tảng)} & Theme, UI::\allowbreak{}Table, UI::\allowbreak{}ToastManager, UIHelpers & ui/\allowbreak{}Theme.h/cpp, ui/\allowbreak{}UIComponents.h/cpp & Bảng màu xanh Bách Khoa, bộ widget tương tác bàn phím, bảng dữ liệu có cuộn/sắp xếp và hàng đợi thông báo Toast. \\
+\hline
+\rowcolor{white} \textbf{Tầng Giao diện (Điều phối)} & AppUI, IScreen, LoginScreen, AdminScreenBase & ui/UI.h, ui/UI.cpp & Quản lý vòng lặp vẽ, mảng 9 con trỏ màn hình đa hình, thanh hướng dẫn phím tắt động và hộp thoại xác nhận ConfirmModal. \\
+\hline
+\rowcolor{TblAlt} \textbf{Tầng Giao diện (Màn hình)} & UIAdmin, UICustomer, UIMap & ui/\allowbreak{}UIAdmin.cpp, ui/\allowbreak{}UICustomer.cpp, ui/\allowbreak{}UIMap.cpp & Cài đặt chi tiết 5 màn hình Admin (kèm hộp thoại nạp ví), 4 màn hình Customer (kèm sạc 60x, biên lai) và bản đồ tương tác. \\
+\hline
+\end{longtable}}
+\FloatBarrier
+\subsection{Kết quả}
+\subsubsection{Giao diện chính của chương trình}
+Chương trình được biên dịch sạch không phát sinh lỗi hay cảnh báo nghiêm trọng bằng kịch bản build.bat (tạo tệp thực thi EVC\_System.exe). Giao diện sử dụng tông màu xanh dương Bách Khoa chủ đạo kết hợp nền trắng sạch sẽ, phông chữ tiếng Việt có dấu sắc nét và bố cục thống nhất gồm: thanh điều hướng bên trái, thanh tiêu đề và thông tin tài khoản phía trên, vùng nội dung chính ở trung tâm và thanh gợi ý phím tắt nằm gọn ở mép dưới. Các Hình 15 đến Hình 18 minh họa 4 màn hình cốt lõi nhất khi kết nối trực tiếp với SQL Server.
+
+Tại \textbf{Màn hình Đăng nhập} (Hình 15), nền giao diện sử dụng hình ảnh khuôn viên Trường ĐH Bách Khoa Đà Nẵng kết hợp thẻ đăng nhập nổi bật ở chính giữa gồm ô Tên đăng nhập, ô Mật khẩu, hộp kiểm Hiện mật khẩu và nút Đăng nhập. Người dùng có thể nhấn Tab hoặc phím mũi tên lên/xuống để chuyển ô và nhấn Enter để đăng nhập ngay.\nopagebreak
+
+\begin{figure}[H]
+    \centering
+    {\setlength{\fboxsep}{0pt}\setlength{\fboxrule}{0.4pt}\fcolorbox{TblBorder}{white}{\includegraphics[width=13.40cm,height=7.80cm,keepaspectratio]{images/screen_01_login.png}}}
+    \caption{Giao diện màn hình Đăng nhập với ảnh nền Trường ĐH Bách Khoa Đà Nẵng}
+\end{figure}
+Sau khi đăng nhập bằng tài khoản Quản trị viên (admin), \textbf{Màn hình Tổng quan (F1)} (Hình 16) hiển thị 4 thẻ chỉ số tức thời trên cùng (Cổng trống, Đang sạc, Khách hàng, Tổng doanh thu) cùng danh sách các trạm sạc và trạng thái từng trụ theo màu sắc dễ quan sát.\nopagebreak
+
+\begin{figure}[H]
+    \centering
+    {\setlength{\fboxsep}{0pt}\setlength{\fboxrule}{0.4pt}\fcolorbox{TblBorder}{white}{\includegraphics[width=13.40cm,height=7.80cm,keepaspectratio]{images/screen_02_admin_dashboard.png}}}
+    \caption{Giao diện Tổng quan Quản trị viên (F1) với 4 thẻ thống kê và lưới trạng thái cổng sạc}
+\end{figure}
+Chuyển sang phím F2, \textbf{Màn hình Quản lý Trạm sạc và Tủ đổi pin} (Hình 17) cho phép quản trị viên mở biểu mẫu thêm trạm, thêm trụ sạc mới (chọn loại AC/DC/Siêu nhanh, công suất, đơn giá), sửa tên địa chỉ, chuyển trạng thái bảo trì hoặc chuyển sang khu vực quản lý các tủ đổi pin xe máy điện.\nopagebreak
+
+\begin{figure}[H]
+    \centering
+    {\setlength{\fboxsep}{0pt}\setlength{\fboxrule}{0.4pt}\fcolorbox{TblBorder}{white}{\includegraphics[width=13.40cm,height=7.80cm,keepaspectratio]{images/screen_03_admin_stations.png}}}
+    \caption{Giao diện Quản lý Trạm sạc, Cổng sạc và Tủ đổi pin của Quản trị viên (F2)}
+\end{figure}
+Khi đăng nhập bằng tài khoản Khách hàng, \textbf{Giao diện chính Khách hàng (F1)} (Hình 18) tóm tắt đầy đủ thông tin phương tiện, thanh tiến trình phần trăm pin hiện tại và số dư ví ở phần đầu, ngay bên dưới là các thẻ trạm sạc kèm danh sách cổng đang trống và nút bắt đầu sạc trực tiếp.\nopagebreak
+
+\begin{figure}[H]
+    \centering
+    {\setlength{\fboxsep}{0pt}\setlength{\fboxrule}{0.4pt}\fcolorbox{TblBorder}{white}{\includegraphics[width=13.40cm,height=7.80cm,keepaspectratio]{images/screen_07_customer_menu.png}}}
+    \caption{Giao diện chính của Khách hàng (F1) hiển thị thông tin xe, mức pin, số dư và danh sách trụ sạc}
+\end{figure}
+\subsubsection{Kết quả thực thi các kịch bản nghiệp vụ chính}
+Ứng dụng được kiểm chạy thực tế trên bộ cơ sở dữ liệu EVC\_System trong Microsoft SQL Server gồm 2 quản trị viên, 5 khách hàng (3 tài khoản ô tô điện và 2 tài khoản xe máy điện), 15 trạm sạc với 45 cổng sạc, 2 tủ đổi pin và 8 hóa đơn giao dịch lịch sử. Dưới đây là 7 kịch bản vận hành tiêu biểu bao phủ trọn vẹn các tính năng của cả hai phân hệ:
+
+\Needspace{9.8cm}
+\textbf{1. Bản đồ TP. Đà Nẵng và tìm đường ngắn nhất Dijkstra:} Từ vị trí xuất phát mặc định tại Trường ĐH Bách Khoa Đà Nẵng (54 Nguyễn Lương Bằng, Liên Chiểu), khi người dùng chọn trạm ST05 (Trạm sạc VinFast – Đường Ngô Quyền, Sơn Trà) nằm ở bờ Đông sông Hàn, thuật toán Dijkstra lập tức tìm và vẽ tuyến đường ngắn nhất vượt qua Cầu Thuận Phước dài 10,06 km với thời gian di chuyển ước tính 17 phút. Cột danh sách bên phải tự động sắp xếp toàn bộ trạm sạc và tủ đổi pin theo khoảng cách tăng dần (Hình 19).\nopagebreak
+
+\begin{figure}[H]
+    \centering
+    {\setlength{\fboxsep}{0pt}\setlength{\fboxrule}{0.4pt}\fcolorbox{TblBorder}{white}{\includegraphics[width=13.20cm,height=7.50cm,keepaspectratio]{images/screen_04_admin_map.png}}}
+    \caption{Kết quả tìm đường ngắn nhất Dijkstra vượt cầu sông Hàn tới trạm ST05 trên bản đồ Đà Nẵng}
+\end{figure}
+\Needspace{9.8cm}
+\textbf{2. Quản lý Khách hàng, phân loại xe, lọc không dấu và sắp xếp theo số dư:} Tại màn hình Khách hàng (F4), bảng dữ liệu hiển thị đầy đủ mã khách, họ tên, số điện thoại, nhãn màu phân biệt rõ Ô tô điện và Xe máy điện kèm biển số, mức pin và số dư ví. Quản trị viên có thể gõ từ khóa không dấu vào ô tìm kiếm hoặc bấm các nút \textbf{Số dư tăng} / \textbf{Số dư giảm} để sắp xếp ngay danh sách bằng thuật toán MergeSort (Hình 20).\nopagebreak
+
+\begin{figure}[H]
+    \centering
+    {\setlength{\fboxsep}{0pt}\setlength{\fboxrule}{0.4pt}\fcolorbox{TblBorder}{white}{\includegraphics[width=13.20cm,height=7.50cm,keepaspectratio]{images/screen_05_admin_customers.png}}}
+    \caption{Màn hình Quản lý Khách hàng phân loại phương tiện, tìm kiếm không dấu và sắp xếp theo số dư}
+\end{figure}
+\Needspace{9.8cm}
+\textbf{3. Nạp tiền trực tiếp vào ví khách hàng:} Khi quản trị viên chọn nút \textbf{+ Nạp tiền} ở dòng khách hàng C01 – Nguyen Van A (số dư hiện tại 6.518.734 VND), hộp thoại \textbf{NẠP TIỀN VÀO VÍ KHÁCH HÀNG} hiển thị trung tâm màn hình với 4 mức chọn nhanh (+50.000, +100.000, +200.000, +500.000 VND) và ô nhập số tiền tùy ý (ví dụ nhập 200.000 VND). Sau khi nhấn \textbf{Xác nhận nạp}, số dư ví cập nhật ngay và tự động lưu đồng bộ xuống SQL Server (Hình 21).\nopagebreak
+
+\begin{figure}[H]
+    \centering
+    {\setlength{\fboxsep}{0pt}\setlength{\fboxrule}{0.4pt}\fcolorbox{TblBorder}{white}{\includegraphics[width=13.20cm,height=7.50cm,keepaspectratio]{images/screen_05b_admin_topup.png}}}
+    \caption{Hộp thoại Nạp tiền vào ví khách hàng với các mức mệnh giá chọn nhanh và ô nhập tùy ý}
+\end{figure}
+\Needspace{9.8cm}
+\textbf{4. Tra cứu và sắp xếp danh sách Hóa đơn \& Thanh toán toàn hệ thống (F5):} Tại màn hình F5 của Quản trị viên, toàn bộ hóa đơn phát sinh từ các phiên sạc điện và đổi pin được trình bày rõ theo 6 cột (Mã hóa đơn, Khách hàng, Trạm/Tủ, Điện năng kWh, Tổng tiền VND và Thời gian lập). Khi chọn nút \textbf{Tiền giảm}, hệ thống kích hoạt sắp xếp giảm dần theo tổng tiền (đứng đầu là hóa đơn INV\_1793412640 với 20,17 kWh tương đương 70.583 VND) và lưu vào bộ đệm hiển thị (Hình 22).\nopagebreak
+
+\begin{figure}[H]
+    \centering
+    {\setlength{\fboxsep}{0pt}\setlength{\fboxrule}{0.4pt}\fcolorbox{TblBorder}{white}{\includegraphics[width=13.20cm,height=7.50cm,keepaspectratio]{images/screen_06_admin_invoices.png}}}
+    \caption{Màn hình Tra cứu và Sắp xếp Hóa đơn toàn hệ thống (F5) của Quản trị viên}
+\end{figure}
+\Needspace{9.8cm}
+\textbf{5. Mô phỏng sạc điện trực tiếp tốc độ 60x:} Khách hàng đi ô tô điện VinFast VF8 bắt đầu phiên sạc tại trụ sạc nhanh P02 (công suất 60 kW, đơn giá 4.200 VND/kWh). Giao diện chuyển sang màn hình sạc trực tiếp với thanh tiến trình pin động và 4 thẻ thông số cập nhật theo từng khung hình. Sau 18 giây mô phỏng (tương đương 18 phút sạc thực tế), mức pin tăng lên 77,0\%, lượng điện nạp đạt 18,00 kWh và chi phí tạm tính là 75.600 VND (Hình 23).\nopagebreak
+
+\begin{figure}[H]
+    \centering
+    {\setlength{\fboxsep}{0pt}\setlength{\fboxrule}{0.4pt}\fcolorbox{TblBorder}{white}{\includegraphics[width=12.60cm,height=7.30cm,keepaspectratio]{images/screen_08_customer_charging.png}}}
+    \caption{Màn hình theo dõi quá trình sạc điện trực tiếp tốc độ 60x với 4 thẻ thông số cập nhật liên tục}
+\end{figure}
+\Needspace{8.8cm}
+\textbf{6. Dừng sạc và xuất Biên lai thanh toán điện tử:} Khi khách hàng nhấn nút \textbf{Dừng sạc \& Thanh toán} (hoặc khi hệ thống tự động dừng do đầy 100\% pin / chạm số dư ví), hàm SessionManager::endSession() trừ đúng 75.600 VND khỏi ví, cộng 18,00 kWh vào đồng hồ điện của trạm, trả cổng P02 về trạng thái Trống, lưu giao dịch xuống SQL Server và hiển thị màn hình Biên lai điện tử chi tiết (Hình 24).\nopagebreak
+
+\begin{figure}[H]
+    \centering
+    {\setlength{\fboxsep}{0pt}\setlength{\fboxrule}{0.4pt}\fcolorbox{TblBorder}{white}{\includegraphics[width=11.40cm,height=5.90cm,keepaspectratio]{images/screen_09_customer_receipt.png}}}
+    \caption{Biên lai thanh toán điện tử hiển thị sau khi kết thúc phiên sạc}
+\end{figure}
+\Needspace{8.8cm}
+\textbf{7. Đổi pin nhanh cho Xe máy điện và kiểm soát chặn Ô tô điện:} Khách hàng C03 – Le Minh Tuan điều khiển xe máy điện VinFast Evo200 (dung lượng pin 3,5 kWh, mức pin ban đầu 20\%) chọn dịch vụ đổi pin tại Tủ Đổi Pin Bách Khoa (SW01, phí trọn gói 25.000 VND). Hệ thống kiểm tra hợp lệ qua hàm đa hình sw->isVehicleSupported(), giảm tồn kho tủ đi 1 viên pin, trừ 25.000 VND khỏi ví (còn 475.000 VND), nâng mức pin lên 100\% và xuất biên lai ngay lập tức (Hình 25). Khi thử thực hiện thao tác tương tự bằng tài khoản Ô tô điện, hệ thống lập tức từ chối và hiển thị thông báo cảnh báo đúng quy định.\nopagebreak
+
+\begin{figure}[H]
+    \centering
+    {\setlength{\fboxsep}{0pt}\setlength{\fboxrule}{0.4pt}\fcolorbox{TblBorder}{white}{\includegraphics[width=11.40cm,height=5.90cm,keepaspectratio]{images/screen_10_swap_receipt.png}}}
+    \caption{Biên lai giao dịch đổi pin nhanh thành công tại tủ SW01}
+\end{figure}
+\subsubsection{Kiểm thử phần mềm và nhận xét}
+Để đánh giá khách quan độ tin cậy của mã nguồn trước khi hoàn thiện sản phẩm, nhóm đã xây dựng bộ chương trình kiểm thử tự động gồm \textbf{11 kịch bản kiểm thử đơn vị và tích hợp (T01–T11)} kiểm tra độc lập từng cấu trúc dữ liệu tự cài đặt, thuật toán sắp xếp, chuẩn hóa tiếng Việt, tính đa hình của phương tiện và trạm, cơ chế khóa xóa cổng bận, bộ đệm hóa đơn, thuật toán tìm đường Dijkstra trên đồ thị TP. Đà Nẵng và khả năng kết nối đọc dữ liệu trực tiếp từ SQL Server. Toàn bộ \textbf{11/11 kịch bản đều đạt kết quả Đạt (PASS)}, được tổng hợp chi tiết ở Bảng 8.\nopagebreak
+
+\FloatBarrier\Needspace{7\baselineskip}
+{\fontsize{10pt}{13pt}\selectfont\renewcommand{\arraystretch}{1.20}\setlength{\tabcolsep}{4pt}\arrayrulecolor{TblBorder}
+\begin{longtable}{|C{1.28cm}|L{3.99cm}|L{7.38cm}|C{2.02cm}|}
+\caption{Kết quả kiểm thử tự động 11 kịch bản kiểm thử đơn vị và tích hợp (T01–T11)} \\
+\hline\rowcolor{TblHeader}
+\tblhdr{Mã} & \tblhdr{Hạng mục kiểm thử} & \tblhdr{Kịch bản kiểm tra và kết quả quan sát thực tế} & \tblhdr{Trạng thái} \\
+\hline\endfirsthead
+\hline\rowcolor{TblHeader}
+\tblhdr{Mã} & \tblhdr{Hạng mục kiểm thử} & \tblhdr{Kịch bản kiểm tra và kết quả quan sát thực tế} & \tblhdr{Trạng thái} \\
+\hline\endhead
+\hline\endfoot
+\rowcolor{white} \textbf{T01} & Mảng động MyVector<T> & Thêm 40 phần tử (tự mở rộng 0$\to$8$\to$16$\to$32$\to$64), kiểm tra sao chép sâu Rule of Three và ngoại lệ out\_\allowbreak{}of\_\allowbreak{}range của at(40). & \textbf{Đạt} \\
+\hline
+\rowcolor{TblAlt} \textbf{T02} & Sắp xếp MergeSort + InsertionSort & Sắp xếp mảng 10 số nguyên qua nhánh InsertionSort và 25 hóa đơn trùng tiền qua MergeSort; thứ tự ngày lập giữ nguyên (ổn định). & \textbf{Đạt} \\
+\hline
+\rowcolor{white} \textbf{T03} & Bảng băm MyHashMap<V> & Chèn 60 khóa vào bảng khởi tạo 8 ngăn (kích hoạt rehash khi tải > 0,75), cập nhật bằng operator[] và xóa khóa chính xác. & \textbf{Đạt} \\
+\hline
+\rowcolor{TblAlt} \textbf{T04} & Hàng đợi vòng MyQueue<T> & Thao tác enqueue/\allowbreak{}dequeue xoay vòng qua biên mảng, tự mở rộng sức chứa đúng thứ tự FIFO 1..6 và ném ngoại lệ khi front() rỗng. & \textbf{Đạt} \\
+\hline
+\rowcolor{white} \textbf{T05} & Tìm kiếm tiếng Việt UTF-8 & Kiểm tra containsText tìm không dấu bach khoa da nang, dien bien phu đúng và trả sai cho chuỗi không khớp. & \textbf{Đạt} \\
+\hline
+\rowcolor{TblAlt} \textbf{T06} & UserManager \& IndexedStore & Từ chối thêm Admin trùng username, đăng nhập $O(1)$ đúng ID C01, sắp xếp số dư tăng dần mà vẫn giữ đúng con trỏ phiên đăng nhập. & \textbf{Đạt} \\
+\hline
+\rowcolor{white} \textbf{T07} & Đa hình Vehicle \& StationBase & Ô tô điện C01 bị từ chối khi đổi pin tại SW01; Xe máy điện C02 đổi pin thành công (pin lên 100\%, trừ 25.000 VND, tủ còn 9 pin). & \textbf{Đạt} \\
+\hline
+\rowcolor{TblAlt} \textbf{T08} & Vòng đời phiên sạc \& Khóa xóa & Bắt đầu sạc cổng P01, chặn xóa trạm và cổng đang OCCUPIED, kết thúc sạc kẹp biên ví 5.000 VND không âm, trả cổng về AVAILABLE. & \textbf{Đạt} \\
+\hline
+\rowcolor{white} \textbf{T09} & Bộ đệm hiển thị Hóa đơn & Sắp xếp danh sách hiển thị tăng dần theo tiền nhưng vẫn giữ nguyên thứ tự gốc của invoices để getLastInvoice() trả đúng hóa đơn mới nhất. & \textbf{Đạt} \\
+\hline
+\rowcolor{TblAlt} \textbf{T10} & Đồ thị Đà Nẵng \& Dijkstra & Xác nhận 27 đỉnh, 44 cạnh, 5 cầu, 13 mốc; tuyến ĐH Bách Khoa $\to$ Biển Mỹ Khê dài 10,23 km (18 phút, 7 nút); khoảng cách < 350 m nối thẳng 89 m. & \textbf{Đạt} \\
+\hline
+\rowcolor{white} \textbf{T11} & Kết nối SQL Server ODBC thật & Kết nối trực tiếp EVC\_\allowbreak{}System và đọc đủ 7 bảng: 2 Admins, 5 Customers, 15 Stations, 45 Ports, 2 SwapStations, 8 Sessions, 8 Invoices. & \textbf{Đạt} \\
+\hline
+\end{longtable}}
+\textbf{Nhận xét chung:} Qua quá trình xây dựng, chạy thử giao diện và kiểm thử tự động, nhóm rút ra các đánh giá chính sau:\nopagebreak
+
+\begin{itemize}
+    \item \textbf{Về độ chính xác và tính an toàn:} Toàn bộ nghiệp vụ quản lý hạ tầng, nạp tiền ví, tính tiền sạc 60x theo cơ chế kẹp biên kép, phân biệt loại xe bằng đa hình khi đổi pin và tìm đường ngắn nhất Dijkstra đều cho kết quả khớp tuyệt đối với cơ sở dữ liệu SQL Server (11/11 kiểm thử đạt).
+    \item \textbf{Về hiệu năng và tối ưu bộ nhớ:} Nhờ tự cài đặt IndexedStore, các bảng băm dẫn xuất và cơ chế bộ đệm Dirty-Flag Cache, giao diện đồ họa duy trì mượt mà tốc độ 60 FPS không bị giật lag khi chuyển màn hình, lọc tìm kiếm không dấu hoặc thu phóng bản đồ.
+    \item \textbf{Về trải nghiệm người dùng:} Giao diện tiếng Việt sáng sủa, bố cục đồng nhất giữa các màn hình, hỗ trợ điều khiển hoàn toàn bằng bàn phím đi kèm thanh gợi ý phím tắt động và hộp thoại xác nhận cho mọi thao tác xóa/đăng xuất.
+    \item \textbf{Về mức độ hoàn thành mục tiêu PBL2:} Ứng dụng đã kết nối chặt chẽ lý thuyết Lập trình Hướng đối tượng và Cấu trúc Dữ liệu \& Giải thuật vào một bài toán thực tiễn hoàn chỉnh, dễ bảo trì và có nền tảng rõ ràng để mở rộng về sau.
+\end{itemize}
+
+\FloatBarrier\Needspace{7\baselineskip}\vspace{8pt}
+\phantomsection
+\addcontentsline{toc}{section}{KẾT LUẬN}
+\noindent{\fontsize{14pt}{17pt}\selectfont\bfseries KẾT LUẬN}\par\nopagebreak[4]
+\vspace{4pt}\nopagebreak[4]
+\Needspace{5\baselineskip}
+\phantomsection
+\subsection*{1. Những kết quả đạt được}
+\addcontentsline{toc}{subsection}{1. Những kết quả đạt được}
+\begin{itemize}
+    \item \textbf{Về mặt lý thuyết:} Nhóm đã vận dụng trọn vẹn 4 tính chất Lập trình Hướng đối tượng (Đóng gói, Kế thừa, Đa hình, Trừu tượng hóa), nạp chồng toán tử, khuôn mẫu Template, ngoại lệ và quản lý tài nguyên RAII; đồng thời tự thiết kế, cài đặt và phân tích độ phức tạp cho mảng động (MyVector), bảng băm nối kết (MyHashMap), kho chỉ mục (IndexedStore), hàng đợi vòng (MyQueue), thuật toán sắp xếp kết hợp (MergeSort + InsertionSort), tìm đường ngắn nhất (Dijkstra) và bộ chuẩn hóa tìm kiếm tiếng Việt UTF-8.
+    \item \textbf{Về mặt ứng dụng:} Xây dựng hoàn chỉnh phần mềm desktop “Hệ thống Quản lý Trạm sạc và Tủ đổi pin Xe điện (EVC Bách Khoa)” bằng C++11, Raylib 5.5 và Microsoft SQL Server (ODBC) với kiến trúc 3 tầng rõ ràng, đầy đủ 9 màn hình cho 2 phân hệ Quản trị viên và Khách hàng, bản đồ chỉ đường ngoại tuyến TP. Đà Nẵng và vượt qua 11/11 kịch bản kiểm thử tự động.
+\end{itemize}
+
+\Needspace{5\baselineskip}
+\phantomsection
+\subsection*{2. Hạn chế}
+\addcontentsline{toc}{subsection}{2. Hạn chế}
+\begin{itemize}
+    \item Cơ chế lưu dữ liệu hiện tại đồng bộ toàn bộ 7 bảng trong mỗi lần ghi saveAll(); cách làm này rất an toàn ở quy mô đồ án nhưng thời gian ghi sẽ tăng lên nếu hệ thống mở rộng hàng chục nghìn bản ghi lịch sử.
+    \item Mật khẩu tài khoản hiện lưu dạng văn bản thường trong SQL Server để thuận tiện cho việc kiểm thử và chấm bài, chưa áp dụng băm mật khẩu (như SHA-256 hoặc bcrypt).
+    \item Ứng dụng hiện vận hành theo mô hình máy đơn cục bộ kết nối SQL Server nội bộ, chưa hỗ trợ cơ chế khóa đồng thời cho nhiều nhân viên hoặc nhiều khách hàng truy cập cùng lúc qua mạng Internet.
+    \item Đồ thị bản đồ TP. Đà Nẵng hiện mô phỏng 27 giao lộ và 44 tuyến đường trục chính, chưa bao phủ các tuyến đường kiệt/hẻm nhỏ; phần mềm cũng chưa có chức năng đặt lịch giữ cổng sạc trước hoặc biểu đồ thống kê doanh thu theo từng tháng.
+\end{itemize}
+
+\Needspace{5\baselineskip}
+\phantomsection
+\subsection*{3. Hướng phát triển}
+\addcontentsline{toc}{subsection}{3. Hướng phát triển}
+\begin{itemize}
+    \item Cải tiến tầng Database sang cơ chế ghi tăng dần (chỉ cập nhật các bản ghi thực sự thay đổi bằng INSERT/UPDATE/DELETE riêng lẻ) để tối ưu tốc độ khi dữ liệu phát triển lớn.
+    \item Tăng cường bảo mật tài khoản bằng hàm băm mật khẩu kết hợp muối (salted hash), giới hạn số lần nhập sai mật khẩu và ghi nhật ký thao tác của quản trị viên.
+    \item Bổ sung các tính năng quản trị nâng cao như đặt lịch giữ trụ sạc trước theo khung giờ, biểu đồ thống kê doanh thu/sản lượng điện theo ngày và tháng, xuất hóa đơn/báo cáo ra tệp CSV hoặc Excel.
+    \item Mở rộng đồ thị giao thông TP. Đà Nẵng chi tiết hơn (tích hợp thêm các điểm giao lộ và trạng thái giao thông) cũng như phát triển mô hình Client–Server để triển khai thực tế tại nhiều điểm trạm.
+\end{itemize}
+
+\FloatBarrier\Needspace{7\baselineskip}\vspace{8pt}
+\phantomsection
+\addcontentsline{toc}{section}{TÀI LIỆU THAM KHẢO}
+\begin{center}{\fontsize{14pt}{17pt}\selectfont\bfseries TÀI LIỆU THAM KHẢO}\end{center}\nopagebreak[4]
+\vspace{2pt}\nopagebreak[4]
+\begingroup\raggedright\sloppy\renewcommand{\section}[2]{}\vspace{-12pt}
+\begin{thebibliography}{9}\setlength{\itemsep}{3pt}\setlength{\parskip}{0pt}
+    \bibitem{ref1} TS. Lê Thị Mỹ Hạnh, Bài giảng Lập trình Hướng đối tượng (OOP1 – OOP8), Khoa Công nghệ Thông tin, Trường Đại học Bách Khoa – Đại học Đà Nẵng, 2024.
+    \bibitem{ref2} Bjarne Stroustrup, The C++ Programming Language (4th Edition), Addison-Wesley Professional, 2013.
+    \bibitem{ref3} Erich Gamma, Richard Helm, Ralph Johnson, John Vlissides, Design Patterns: Elements of Reusable Object-Oriented Software, Addison-Wesley, 1994.
+    \bibitem{ref4} Thomas H. Cormen, Charles E. Leiserson, Ronald L. Rivest, Clifford Stein, Introduction to Algorithms (3rd Edition), The MIT Press, 2009.
+    \bibitem{ref5} Robert Sedgewick, Kevin Wayne, Algorithms (4th Edition), Addison-Wesley Professional, 2011.
+    \bibitem{ref6} Scott Meyers, Effective Modern C++: 42 Specific Ways to Improve Your Use of C++11 and C++14, O'Reilly Media, 2014.
+    \bibitem{ref7} Ramon Santamaria, raylib - A simple and easy-to-use library to enjoy videogames programming, \url{https://www.raylib.com/}, Truy cập ngày 26/12/2026.
+    \bibitem{ref8} Microsoft Corporation, Microsoft ODBC Driver for SQL Server, Microsoft Learn, \url{https://learn.microsoft.com/en-us/sql/odbc/reference/odbc-programmer-s-reference}, Truy cập ngày 26/12/2026.
+\end{thebibliography}\endgroup
+\end{document}
